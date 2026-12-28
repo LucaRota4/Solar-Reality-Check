@@ -10,6 +10,7 @@ Convention d'orientation (identique à PVGIS et Open-Meteo) : 0° = sud, -90° =
 """
 import math
 import re
+from functools import lru_cache
 
 from http_cache import get_json
 
@@ -319,27 +320,39 @@ def obstacle_rect(face: dict, ob: dict) -> list[list[float]]:
 
 def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0.02, shift=(0.0, 0.0),
                  obstacles=(), clearance: float = 0.1, snap: float = 0.12):
+    """Voir _panel_layout ; en cache, car la page se recalcule à chaque clic."""
+    rects, eff = _panel_layout(tuple((p[0], p[1]) for p in face["ring"]), float(face["tilt"]), float(face["azimuth"]), pw, pl,
+                               margin, gap, tuple(shift), tuple((o["lon"], o["lat"], o["w"], o["l"]) for o in obstacles),
+                               clearance, snap)
+    return [[list(p) for p in r] for r in rects], eff
+
+
+@lru_cache(maxsize=512)
+def _panel_layout(ring, tilt, azimuth, pw, pl, margin, gap, shift, obstacles, clearance, snap):
     """Panneaux posés en grille dans le contour réel du pan, en portrait ou en paysage (le plus
     de panneaux des deux). Renvoie (contours [[lon, lat], ...], décalage effectif (s, d) en m).
 
     Repère du pan : s le long du faîte, d dans la pente (en projection au sol, d'où le
     cos(inclinaison) sur la longueur des panneaux). Un panneau est gardé si ses quatre coins,
     élargis de la marge, sont dans le contour, et s'il ne touche aucun obstacle (dégagement
-    `clearance` autour). Le choix portrait/paysage est fait sans décalage.
+    `clearance` autour).
 
-    Décalage : la grille se déplace de `shift`, bornée par les marges du pan, avec une
-    aimantation (rayon `snap`) sur : bord gauche/droit/haut/bas, centre, et bords des obstacles.
+    Position : la grille est d'abord centrée, puis on essaie de la glisser (par sixièmes de panneau) dans les deux
+    sens et on garde la position qui loge le plus de panneaux, la plus proche du centre à égalité. Décisif sur un
+    pan biscornu. Le décalage `shift` s'ajoute à cette position, avec une aimantation (rayon `snap`) sur : bord
+    gauche/droit/haut/bas, position de départ, et bords des obstacles.
     """
+    face = {"ring": ring, "tilt": tilt, "azimuth": azimuth}
     to_sd, to_lonlat = _frame(face)
-    poly = [to_sd(x, y) for x, y in face["ring"]]
+    poly = [to_sd(x, y) for x, y in ring]
     s_min, s_max = min(p[0] for p in poly), max(p[0] for p in poly)
     d_min, d_max = min(p[1] for p in poly), max(p[1] for p in poly)
     cos_t = math.cos(math.radians(face["tilt"]))
     m_s, m_d = margin, margin * cos_t
     obs = []  # rectangles (s0, s1, d0, d1) agrandis du dégagement
-    for ob in obstacles:
-        s, d = to_sd(ob["lon"], ob["lat"])
-        hw, hl = ob["w"] / 2 + clearance, ob["l"] * cos_t / 2 + clearance
+    for o_lon, o_lat, o_w, o_l in obstacles:
+        s, d = to_sd(o_lon, o_lat)
+        hw, hl = o_w / 2 + clearance, o_l * cos_t / 2 + clearance
         obs.append((s - hw, s + hw, d - hl, d + hl))
 
     def grid(ws, wd):
@@ -354,8 +367,8 @@ def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0
     def cells(ws, wd, ds=0.0, dd=0.0):
         ns, nd, ps, pd, s0, d0 = grid(ws, wd)
         out = []
-        for i in range(ns):
-            for j in range(nd):
+        for i in range(-1, ns + 1):  # une rangée de plus de chaque côté : la grille peut glisser
+            for j in range(-1, nd + 1):
                 s, d = s0 + ds + i * ps, d0 + dd + j * pd
                 padded = [(s - m_s, d - m_d), (s + ws + m_s, d - m_d), (s + ws + m_s, d + wd + m_d),
                           (s - m_s, d + wd + m_d)]
@@ -366,7 +379,9 @@ def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0
                 out.append([(s, d), (s + ws, d), (s + ws, d + wd), (s, d + wd)])
         return out
 
-    (ws, wd) = max(((pw, pl * cos_t), (pl, pw * cos_t)), key=lambda w: len(cells(*w)))
+    slides = sorted(((a / 6, b / 6) for a in range(-3, 4) for b in range(-3, 4)), key=lambda q: math.hypot(*q))
+    tries = [(w, a * (w[0] + gap), b * (w[1] + gap * cos_t)) for w in ((pw, pl * cos_t), (pl, pw * cos_t)) for a, b in slides]
+    (ws, wd), s_best, d_best = max(tries, key=lambda q: len(cells(*q[0], q[1], q[2])))
 
     def snapped(value, lo, hi, targets):
         value = min(max(value, lo), hi) if lo <= hi else 0.0
@@ -374,10 +389,13 @@ def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0
         return near if near is not None and abs(near - value) <= snap else value
 
     ns, nd, ps, pd, s0, d0 = grid(ws, wd)
-    # Plage permise : le bloc de panneaux reste à l'intérieur des marges du pan
+    # Plage permise : le bloc reste dans les marges du pan, ou à moins d'un demi-panneau de la meilleure position
     s_lo, s_hi = s_min + m_s - s0, s_max - m_s - (s0 + ns * ps - gap)
     d_lo, d_hi = d_min + m_d - d0, d_max - m_d - (d0 + nd * pd - gap * cos_t)
-    s_tg, d_tg = [0.0, s_lo, s_hi], [0.0, d_lo, d_hi]
+    s_tg, d_tg = [s_lo, s_hi], [d_lo, d_hi]
+    s_lo, s_hi = min(s_lo, s_best - ps / 2), max(s_hi, s_best + ps / 2)
+    d_lo, d_hi = min(d_lo, d_best - pd / 2), max(d_hi, d_best + pd / 2)
+    s_tg, d_tg = [s_best, *s_tg], [d_best, *d_tg]
     for o0, o1, q0, q1 in obs:  # bord d'une colonne/rangée collé au bord de l'obstacle
         for i in range(ns + 1):
             s_tg += [o0 - (s0 + i * ps - gap), o1 - (s0 + i * ps)]
@@ -385,9 +403,9 @@ def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0
             d_tg += [q0 - (d0 + j * pd - gap * cos_t), q1 - (d0 + j * pd)]
     s_tg = [c for c in s_tg if s_lo <= c <= s_hi]
     d_tg = [c for c in d_tg if d_lo <= c <= d_hi]
-    ds = snapped(shift[0], s_lo, s_hi, s_tg)
-    dd = snapped(shift[1], d_lo, d_hi, d_tg)
-    return [[to_lonlat(s, d) for s, d in r] for r in cells(ws, wd, ds, dd)], (ds, dd)
+    ds = snapped(s_best + shift[0], s_lo, s_hi, s_tg)
+    dd = snapped(d_best + shift[1], d_lo, d_hi, d_tg)
+    return [[to_lonlat(s, d) for s, d in r] for r in cells(ws, wd, ds, dd)], (ds - s_best, dd - d_best)
 
 
 def simplify(ring, tol: float = 0.15):

@@ -30,6 +30,10 @@ SWISS_CENTER, SWISS_ZOOM = (46.82, 8.23), 8
 OBSTACLE = "#ff8c1a"
 CUSTOM = "#a78bfa"  # pans dessinés à la main
 STEP = 0.25  # pas du décalage des panneaux, en m
+# Petits formats du commerce : largeur, longueur (m), puissance (Wc). MegaSlate II de 3S (Suisse), module de toiture
+# intégré, https://solarchitecture.ch/product-3s-megaslate-ii/
+SMALL_PANELS = {"L": (0.875, 1.300, 195), "Q": (0.720, 1.300, 155), "M": (0.875, 0.985, 145), "S": (0.720, 0.985, 115)}
+SMALL_GAIN = 1.2  # un petit format ne remplace le panneau choisi que s'il apporte au moins 20 % de puissance en plus
 OBSTACLE_PRESETS = {"obst_velux": (0.78, 1.40), "obst_chimney": (0.6, 0.6)}  # largeur, longueur dans la pente
 
 
@@ -76,16 +80,17 @@ class DragEnd(MacroElement):
   }
   if (l.options.draggable) l.on('dragend', function (e) { emit(e.target, ''); });
   l.on('add', function () {  // champ de hauteur à côté du point
-    var inp = l._icon && l._icon.querySelector('input');
-    if (!inp) return;
+    (l._icon ? l._icon.querySelectorAll('input') : []).forEach(function (inp) {
     ['mousedown', 'touchstart', 'click', 'dblclick', 'keydown', 'keyup', 'wheel'].forEach(function (ev) {
       L.DomEvent.on(inp, ev, L.DomEvent.stopPropagation);  // ni glissement du point ni de la carte en tapant
     });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
     inp.addEventListener('change', function () {
       if (inp.value === '' || isNaN(parseFloat(inp.value))) return;
-      var tag = inp.dataset.side ? '@s:' + inp.dataset.side : '@h:' + inp.dataset.pid;  // côté, ou hauteur d'un point
+      var d = inp.dataset;  // côté d'un pan, taille d'un obstacle, ou hauteur d'un point
+      var tag = d.side ? '@s:' + d.side : d.ob ? '@b:' + d.ob : '@h:' + d.pid;
       emit(l, '<span style="display:none">' + tag + ':' + parseFloat(inp.value) + '</span>');
+    });
     });
   });
 });
@@ -336,6 +341,7 @@ st.session_state.setdefault("active_face", None)  # pan dessiné en cours de mod
 st.session_state.setdefault("active_obst", None)  # obstacle en cours de modification
 st.session_state.setdefault("manual", {})  # pan -> panneaux posés à la main [{id, lon, lat, land}]
 st.session_state.setdefault("manual_n", 0)
+st.session_state.setdefault("manual_fmt", {})  # pan à la main -> format de ses panneaux
 st.session_state.setdefault("manual_pending", set())  # pans à passer à la main au prochain calcul
 st.session_state.setdefault("new_orient", "same")
 st.session_state.setdefault("points", {})  # points partagés des pans dessinés : id -> [lon, lat, hauteur]
@@ -579,7 +585,8 @@ def set_manual(fid):
 
 def make_manual(fid):
     """Le pan fid passe à la main : ses panneaux actuels deviennent des panneaux déplaçables."""
-    pans = geo.layout_to_panels(fe_by_id[fid], layout_by_id[fid], panel_w, panel_l)
+    pans = geo.layout_to_panels(fe_by_id[fid], layout_by_id[fid], *fmt_by_id[fid][1:3])
+    st.session_state.manual_fmt[fid] = fmt_by_id[fid][0]  # la taille ne change plus toute seule
     out = []
     for lon, lat, land in pans:
         st.session_state.manual_n += 1
@@ -592,7 +599,7 @@ def panel_position(fid, lon, lat, land, skip=None):
     others = [(p["lon"], p["lat"], p["land"]) for p in st.session_state.manual.get(fid, []) if p["id"] != skip]
     # À la main, un panneau peut aller sur un obstacle (c'est vous qui décidez) : seuls le contour du pan et les
     # autres panneaux limitent
-    return geo.snap_panel(fe_by_id[fid], lon, lat, panel_w, panel_l, land, others, margin)
+    return geo.snap_panel(fe_by_id[fid], lon, lat, *fmt_by_id[fid][1:3], land, others, margin)
 
 
 def handle_panel_click(out, tool) -> bool:
@@ -613,6 +620,13 @@ def handle_panel_click(out, tool) -> bool:
     return False
 
 
+def set_obstacle_size(ob, w=None, l=None):  # noqa: E741
+    """Taille changée ailleurs que dans la liste de l'étape 2 : ses champs sont recréés avec ces valeurs, sinon
+    l'ancienne saisie écraserait la nouvelle."""
+    ob["w"], ob["l"] = float(w or ob["w"]), float(l or ob["l"])
+    ob["start"], ob["ver"] = (ob["w"], ob["l"]), ob.get("ver", 0) + 1
+
+
 def handle_drag(out) -> bool:
     """Coin d'un pan dessiné ou obstacle déplacé à la main (poignée lâchée ailleurs). True si on a bougé quelque
     chose. Un coin lâché près d'un coin d'un autre pan fusionne avec lui (aimantation) : un seul point, une seule
@@ -621,7 +635,8 @@ def handle_drag(out) -> bool:
     pos = (out or {}).get("last_object_clicked")
     m = re.search(r"@([cohfp]):(\d+):(-?[\d.]+)\s*@drag", tip)
     side = re.search(r"@s:(\d+):(\d+):(-?[\d.]+)\s*@drag", tip)
-    if not (m or side) or not pos:
+    size = re.search(r"@b:(\d+):([wl]):(-?[\d.]+)\s*@drag", tip)
+    if not (m or side or size) or not pos:
         return False
     key = (st.session_state.get("map_state"), out.get("last_object_clicked_count"), round(pos["lat"], 7),
            round(pos["lng"], 7))
@@ -629,6 +644,12 @@ def handle_drag(out) -> bool:
         return False
     st.session_state.last_drag = key
     lon, lat = pos["lng"], pos["lat"]
+    if size:  # largeur ou longueur d'un obstacle saisie sur la carte
+        ob = next((o for o in st.session_state.obstacles if o.get("uid") == int(size.group(1))), None)
+        if ob is None:
+            return False
+        set_obstacle_size(ob, **{size.group(2): min(max(float(size.group(3)), 0.1), 10.0)})
+        return True
     if side:  # longueur d'un côté saisie sur la carte : le pan s'étire
         face = next((f for f in custom if f["id"] == int(side.group(1))), None)
         if face is None or int(side.group(2)) >= len(face["pids"]):
@@ -854,10 +875,10 @@ if not loc:
     st.stop()
 
 tr = t_fixed()
-# Barre latérale : tous les réglages (outil, panneaux, à la main, obstacles, pans dessinés, carte). Les conteneurs sont
+# Barre latérale : les réglages (outil, panneaux, à la main, pans dessinés, carte). Les conteneurs sont
 # créés ici pour fixer l'ordre ; on les remplit plus bas, quand les données nécessaires sont connues.
 sb = st.sidebar
-sb_tool, sb_params, sb_manual, sb_obst, sb_drawn, sb_map = (sb.container() for _ in range(6))
+sb_tool, sb_params, sb_manual, sb_drawn, sb_map = (sb.container() for _ in range(5))
 draw_slot, map_c = st.container(), st.container()
 TOOLS = ["faces", "draw", "panels", "add", "del"]
 if st.session_state.get("tool_sel") not in TOOLS:  # valeur d'une ancienne session
@@ -937,7 +958,8 @@ def obstacle_changed():
 def obstacle_kind_changed(uid):
     kind = st.session_state[f"ok-{uid}"]
     if kind in OBSTACLE_PRESETS:  # un type connu reprend sa taille standard
-        st.session_state[f"ow-{uid}"], st.session_state[f"ol-{uid}"] = OBSTACLE_PRESETS[kind]
+        for ob in (o for o in st.session_state.obstacles if o.get("uid") == uid):
+            set_obstacle_size(ob, *OBSTACLE_PRESETS[kind])
 
 
 def remove_obstacle(uid):
@@ -966,17 +988,27 @@ def nudge(fid, ds, dd):
 STEP_KEY = f"steps-{lang()}"
 
 
-def goto(step, tool=None, show=False):
-    """Bouton « Suivant » : ouvre l'étape, change l'outil de la carte, et pose les panneaux si show."""
-    st.session_state[STEP_KEY] = t(f"step_{step - 1}")  # les appels gardent l'ancienne numérotation (2 = pans)
-    if tool:
-        st.session_state.tool_sel = tool
-    if show:
+OBSTACLE_TOOLS = ("add", "del")
+
+
+def step_opened():
+    """Étape ouverte (onglet ou « Suivant ») : l'outil de la carte suit, et les panneaux se posent à partir de l'étape 3."""
+    step = next((i for i in range(1, 5) if st.session_state.get(STEP_KEY) == t(f"step_{i}")), 1)
+    if step == 2 and st.session_state.tool_sel not in OBSTACLE_TOOLS:
+        st.session_state.tool_sel = "add"
+    elif step != 2 and st.session_state.tool_sel in OBSTACLE_TOOLS:
+        st.session_state.tool_sel = "faces"
+    if step >= 3 and bfaces:
         st.session_state.show_panels = True
 
 
-def next_button(step, tool=None, show=False, disabled=False):
-    st.button(t("next"), icon=":material/arrow_forward:", type="primary", on_click=goto, args=(step, tool, show),
+def goto(step):
+    st.session_state[STEP_KEY] = t(f"step_{step}")
+    step_opened()
+
+
+def next_button(step, disabled=False):
+    st.button(t("next"), icon=":material/arrow_forward:", type="primary", on_click=goto, args=(step,),
               disabled=disabled, key=f"next-{step}")
 
 
@@ -990,7 +1022,7 @@ def preselect_best():
 # Page : carte, puis les étapes en onglets. Les onglets sont tous exécutés, donc les réglages d'une étape
 # restent quand on en regarde une autre ; « Suivant » ouvre l'onglet suivant.
 map_slot = map_c
-tab2, tab3, tab4, tab5 = st.tabs([t(f"step_{i}") for i in range(1, 5)], key=STEP_KEY, on_change=lambda: None)
+tab_faces, tab_obst, tab_panels, tab_prod = st.tabs([t(f"step_{i}") for i in range(1, 5)], key=STEP_KEY, on_change=step_opened)
 
 with sb_params:
     st.markdown(f"**{t('sb_panels')}**")
@@ -1004,12 +1036,15 @@ with sb_params:
     target = st.number_input(t("n_wanted"), 1, 5000, 20, key="n_target", disabled=auto, help=t("n_wanted_help"))
     st.selectbox(t("new_orient"), ["same", "portrait", "landscape"], format_func=tr, key="new_orient")
 
-with sb_obst:
-    st.markdown(f"**{t('sb_obst')}**")
+# ---- Étape 2 : obstacles, avant les panneaux : ils décident de la place qui reste -------------
+with tab_obst:
+    st.caption(t("obst_note"))
+    if tool not in OBSTACLE_TOOLS:
+        st.button(t("obst_start"), icon=":material/add_location_alt:", on_click=set_tool, args=("add",))
     kinds = [*OBSTACLE_PRESETS, "obst_custom"]
-    st.caption(t("obst_new"))
-    st.selectbox(t("obst_type"), kinds, format_func=tr, key="obst_kind", on_change=obstacle_changed)
-    n1, n2 = st.columns(2)
+    st.markdown(f"**{t('obst_new')}**")
+    n0, n1, n2, _ = st.columns([2, 1.3, 1.3, 1])
+    n0.selectbox(t("obst_type"), kinds, format_func=tr, key="obst_kind", on_change=obstacle_changed)
     n1.number_input(t("obst_w"), 0.1, 10.0, step=0.05, key="obst_w")
     n2.number_input(t("obst_l"), 0.1, 10.0, step=0.05, key="obst_l")
     obs_list = st.session_state.obstacles
@@ -1021,19 +1056,17 @@ with sb_obst:
         st.markdown(f"**{t('obst_placed')}**")
         for ob in obs_list:
             uid = ob["uid"]
-            with st.expander(f"{tr(ob['kind'])} · {ob['w']:.2f} × {ob['l']:.2f} m", expanded=ob["uid"] == st.session_state.active_obst):
-                st.selectbox(t("obst_type"), kinds, index=kinds.index(ob["kind"]) if ob["kind"] in kinds else 0,
-                             format_func=tr, key=f"ok-{uid}", on_change=obstacle_kind_changed, args=(uid,))
-                ob["kind"] = st.session_state[f"ok-{uid}"]
-                st.session_state.setdefault(f"ow-{uid}", float(ob["w"]))  # valeur de départ via l'état, pas via value=
-                st.session_state.setdefault(f"ol-{uid}", float(ob["l"]))
-                e1, e2 = st.columns(2)
-                ob["w"] = e1.number_input(t("obst_w"), 0.1, 10.0, step=0.05, key=f"ow-{uid}")
-                ob["l"] = e2.number_input(t("obst_l"), 0.1, 10.0, step=0.05, key=f"ol-{uid}")
-                st.button(t("obst_delete"), icon=":material/delete:", key=f"od-{uid}", on_click=remove_obstacle,
-                          args=(uid,), width="stretch")
-        st.button(t("obst_clear", n=len(obs_list)), icon=":material/delete_sweep:", on_click=obs_list.clear,
-                  width="stretch")
+            k, (w0, l0) = f"{uid}-{ob.get('ver', 0)}", ob.setdefault("start", (float(ob["w"]), float(ob["l"])))
+            e0, e1, e2, e3 = st.columns([2, 1.3, 1.3, 1], vertical_alignment="bottom")
+            ob["kind"] = e0.selectbox(t("obst_type"), kinds, index=kinds.index(ob["kind"]) if ob["kind"] in kinds else 0,
+                                      format_func=tr, key=f"ok-{uid}", on_change=obstacle_kind_changed, args=(uid,))
+            ob["w"] = e1.number_input(t("obst_w"), 0.1, 10.0, w0, 0.05, key=f"ow-{k}")
+            ob["l"] = e2.number_input(t("obst_l"), 0.1, 10.0, l0, 0.05, key=f"ol-{k}")
+            e3.button(t("delete"), icon=":material/delete:", key=f"od-{uid}", on_click=remove_obstacle, args=(uid,),
+                      width="stretch", help=t("obst_delete"))
+        if len(obs_list) > 1:
+            st.button(t("obst_clear", n=len(obs_list)), icon=":material/delete_sweep:", on_click=obs_list.clear)
+    next_button(3)
 obs_by_face = {}
 for ob in st.session_state.obstacles:
     obs_by_face.setdefault(ob["face_id"], []).append(ob)
@@ -1071,28 +1104,58 @@ with sb_map:
               disabled=not (bfaces or st.session_state.obstacles or custom), help=t("clear_sel_help"),
               on_click=clear_all)
 
-with tab3:
+with tab_panels:
     st.caption(t("panels_tab_note"))
+    small_ok = st.toggle(t("small_ok"), True, key="small_ok", help=t("small_ok_help"))
 
 
-def place(f, n=None):
-    """Panneaux d'un pan avec décalage et obstacles. n : nombre calculé à partir de dimensions saisies à la
-    main ; on en retire les panneaux perdus à cause des obstacles et du décalage. Sans n, c'est la disposition
-    réelle dans le contour. Renvoie (panneaux, nombre)."""
-    shift = st.session_state.shifts.get(f["id"], (0.0, 0.0))
-    layout, eff = geo.panel_layout(f, panel_w, panel_l, margin, shift=shift, obstacles=obs_by_face.get(f["id"], ()))
-    st.session_state.shifts[f["id"]] = eff  # la valeur aimantée/bornée devient la référence
-    if n is None:
-        return layout, len(layout)
-    lost = len(geo.panel_layout(f, panel_w, panel_l, margin)[0]) - len(layout)
-    n = max(n - lost, 0)
-    return layout[:n], n
+def panel_format(key):
+    """(clé, largeur, longueur, puissance) d'un format de panneau ; « std » : celui réglé dans la barre latérale."""
+    return (key, *SMALL_PANELS[key]) if key in SMALL_PANELS else ("std", panel_w, panel_l, panel_wp)
 
 
-# ---- Étape 2 : pans (un seul tableau, valeurs du cadastre modifiables) ------------------------
+def fmt_label(key):
+    if key == "auto":
+        return t("fmt_auto")
+    _, w, l, wp = panel_format(key)
+    return f"{l * 100:.0f} × {w * 100:.0f} cm · {wp} W"
+
+
+def place(f, dims=None):
+    """Panneaux d'un pan avec décalage et obstacles, au format choisi pour ce pan (« auto » : le panneau réglé, ou un
+    petit format s'il apporte nettement plus). dims : (largeur, longueur) saisies à la main ; le nombre en est déduit,
+    moins les panneaux perdus à cause des obstacles et du décalage. Sans dims, c'est la disposition réelle dans le
+    contour. Renvoie (panneaux, nombre, format)."""
+    fid = f["id"]
+    shift = st.session_state.shifts.get(fid, (0.0, 0.0))
+
+    def attempt(key):
+        fmt = panel_format(key)
+        layout, eff = geo.panel_layout(f, *fmt[1:3], margin, shift=shift, obstacles=obs_by_face.get(fid, ()))
+        n = len(layout)
+        if dims:
+            lost = len(geo.panel_layout(f, *fmt[1:3], margin)[0]) - n
+            n = max(fit_panels(*dims, *fmt[1:3], margin) - lost, 0)
+        return layout[:n], n, fmt, eff
+
+    choice = st.session_state.get(f"fmt-{fid}", "auto")
+    if choice == "auto" and fid in st.session_state.manual:
+        choice = st.session_state.manual_fmt.get(fid, "std")
+    best = attempt("std" if choice == "auto" else choice)
+    if choice == "auto" and small_ok:
+        small = max((attempt(k) for k in SMALL_PANELS), key=lambda r: r[1] * r[2][3])  # à égalité, le plus grand format
+        if small[1] and small[1] * small[2][3] >= SMALL_GAIN * best[1] * best[2][3]:
+            best = small
+    layout, n, fmt, eff = best
+    st.session_state.shifts[fid] = eff  # la valeur aimantée/bornée devient la référence
+    return layout, n, fmt
+
+
+# ---- Étape 1 : pans (un seul tableau, valeurs du cadastre modifiables) ------------------------
 fe_by_id, layout_by_id = {}, {}  # pan -> pan avec l'inclinaison/orientation retenues, disposition automatique
+fmt_by_id = {}  # pan -> format de ses panneaux (clé, largeur, longueur, puissance)
 arrays = []  # un dict par pan équipé : tilt, azimuth, kwp, panels, face_id, layout, label, quality
-with tab2:
+with tab_faces:
     st.caption(f"{t('step2_note')} {t('faces_picked', n=len(bfaces))}")
     b1, _ = st.columns([2, 5])
     b1.button(t("best_faces"), icon=":material/auto_awesome:", on_click=preselect_best, width="stretch")
@@ -1129,7 +1192,7 @@ with tab2:
         },
     )
     by_heights = []  # pans dont l'inclinaison vient des hauteurs saisies
-    next_button(3, show=True, disabled=not bfaces)
+    next_button(2, disabled=not bfaces)
     by_id = {f["id"]: f for f in bfaces}
     for name, r in edited.dropna(subset=[wid, lng, tilt, ori]).iterrows():
         if not r[inc]:
@@ -1137,7 +1200,7 @@ with tab2:
         f = by_id.get(r["face_id"])
         if f is None:  # pan saisi à la main : pas de contour, le nombre vient des dimensions
             n = fit_panels(r[wid], r[lng], panel_w, panel_l, margin)
-            arrays.append({"tilt": r[tilt], "azimuth": r[ori], "kwp": n * panel_wp / 1000, "panels": n,
+            arrays.append({"tilt": r[tilt], "azimuth": r[ori], "kwp": n * panel_wp / 1000, "panels": n, "fmt": "std", "wp": panel_wp,
                            "face_id": None, "layout": [], "label": str(name), "quality": 0})
             continue
         tilt_eff = r[tilt]
@@ -1151,20 +1214,21 @@ with tab2:
         w0, l0 = dims0[f["id"]]
         edited_dims = (abs(r[wid] - w0) > 0.05 or abs(r[lng] - l0) > 0.05) and not f.get("custom")
         # Dimensions inchangées : disposition réelle dans le contour ; modifiées : on recalcule le nombre
-        layout, n = place(fe, fit_panels(r[wid], r[lng], panel_w, panel_l, margin) if edited_dims else None)
+        layout, n, fmt = place(fe, (r[wid], r[lng]) if edited_dims else None)
+        fmt_by_id[f["id"]] = fmt
         fe_by_id[f["id"]], layout_by_id[f["id"]] = fe, layout
         if f["id"] in st.session_state.manual_pending:  # passage « à la main » demandé : on part de l'automatique
             st.session_state.manual_pending.discard(f["id"])
             make_manual(f["id"])
         if f["id"] in st.session_state.manual:  # disposition à la main : les panneaux posés, rien d'autre
-            layout = [geo.panel_rect(fe, p["lon"], p["lat"], panel_w, panel_l, p["land"])
+            layout = [geo.panel_rect(fe, p["lon"], p["lat"], *fmt[1:3], p["land"])
                       for p in st.session_state.manual[f["id"]]]
             n = len(layout)
-        arrays.append({"tilt": tilt_eff, "azimuth": r[ori], "kwp": n * panel_wp / 1000, "panels": n,
+        arrays.append({"tilt": tilt_eff, "azimuth": r[ori], "kwp": n * fmt[3] / 1000, "panels": n, "fmt": fmt[0], "wp": fmt[3],
                        "face_id": f["id"], "layout": layout, "label": f["label"], "quality": f["irradiation"]})
 
 if by_heights:
-    with tab2:
+    with tab_faces:
         st.caption(t("tilt_from_heights", rows=", ".join(by_heights)))
 
 # Nombre de panneaux voulu : on remplit d'abord les pans les mieux ensoleillés
@@ -1175,32 +1239,33 @@ if not auto:
     for a in sorted((a for a in arrays if a["face_id"] not in manual_ids), key=lambda a: -a["quality"]):
         take = min(a["panels"], left)
         left -= take
-        a["layout"], a["panels"], a["kwp"] = a["layout"][:take], take, take * panel_wp / 1000
-with tab3:
+        a["layout"], a["panels"], a["kwp"] = a["layout"][:take], take, take * a["wp"] / 1000
+with tab_panels:
     st.caption(t("n_capacity", n=capacity))
-    next_button(4, "add")
-
-# ---- Étape 4 : position des panneaux (aimantation) --------------------------------------------
-with tab4:
-    st.subheader(t("shift_title"))
-    st.caption(t("shift_note"))
-    for a in (a for a in arrays if a["layout"] or a["face_id"] in st.session_state.shifts):
+    if any(a["fmt"] in SMALL_PANELS for a in arrays):
+        st.info(t("small_used"), icon=":material/grid_view:")
+    # Une ligne par pan : taille des panneaux, puis position (aimantée)
+    for a in arrays:
         if a["face_id"] is None:
             continue
         fid = a["face_id"]
-        row = st.columns([3, 1, 1, 1, 1, 2], vertical_alignment="center")
-        row[0].markdown(f"**{a['label']}** · {a['panels']} {t('m_panels').lower()}")
-        for col, key, icon, d in ((row[1], "shift_left", "arrow_back", (-STEP, 0)),
-                                  (row[2], "shift_right", "arrow_forward", (STEP, 0)),
-                                  (row[3], "shift_up", "arrow_upward", (0, -STEP)),
-                                  (row[4], "shift_down", "arrow_downward", (0, STEP))):
+        row = st.columns([3, 2.4, 0.7, 0.7, 0.7, 0.7, 1.7], vertical_alignment="center")
+        row[0].markdown(f"**{a['label']}** · " + (f"{t('panels_count', n=a['panels'])} · {a['kwp']:.1f} {t('unit_kwp')}"
+                                                  if a["panels"] else t("none_fits")))
+        row[1].selectbox(t("fmt"), ["auto", "std", *SMALL_PANELS], format_func=fmt_label, key=f"fmt-{fid}",
+                         label_visibility="collapsed", help=t("fmt_help"))
+        for col, key, icon, d in ((row[2], "shift_left", "arrow_back", (-STEP, 0)),
+                                  (row[3], "shift_right", "arrow_forward", (STEP, 0)),
+                                  (row[4], "shift_up", "arrow_upward", (0, -STEP)),
+                                  (row[5], "shift_down", "arrow_downward", (0, STEP))):
             col.button(" ", icon=f":material/{icon}:", help=t(key), key=f"{key}-{fid}", on_click=nudge,
                        args=(fid, *d), width="stretch")
-        row[5].button(t("shift_reset"), key=f"reset-{fid}", width="stretch",
+        row[6].button(t("shift_reset"), key=f"reset-{fid}", width="stretch",
                       on_click=lambda i=fid: st.session_state.shifts.pop(i, None))
 
-with tab4:
-    next_button(5)
+with tab_panels:
+    st.caption(t("shift_note"))
+    next_button(4)
 
 with sb_manual:
     if bfaces:
@@ -1396,6 +1461,16 @@ with map_slot:
                 f'<div style="width:18px;height:18px;border-radius:50%;background:{OBSTACLE};border:2px solid #fff;'
                 'box-shadow:0 0 3px rgba(0,0,0,.7);cursor:grab"></div>')),
         ).add_to(dyn)
+        field = ('<input type="number" step="0.05" min="0.1" max="10" value="{v:.2f}" data-ob="{uid}:{k}" title="{title}" '
+                 'style="width:52px;height:20px;box-sizing:border-box;padding:0 3px;border-radius:4px;'
+                 'border:1.5px solid #ff8c1a;background:rgba(20,23,28,.92);color:#f0efec;font:600 11px Inter,sans-serif">')
+        folium.Marker(  # largeur × longueur, modifiables sur place
+            [ob["lat"], ob["lon"]], tooltip=folium.Tooltip("", className="tt-void"), z_index_offset=900,
+            icon=folium.DivIcon(icon_size=(130, 22), icon_anchor=(65, -14), class_name=f"hv g-o{ob['uid']}", html=(
+                '<div style="display:flex;align-items:center;gap:4px;font:600 11px Inter,sans-serif;color:#fff;'
+                'text-shadow:0 0 3px #000">' + field.format(v=ob["w"], uid=ob["uid"], k="w", title=t("obst_w")) + "×"
+                + field.format(v=ob["l"], uid=ob["uid"], k="l", title=t("obst_l")) + "m</div>")),
+        ).add_to(dyn)
         folium.Marker(  # ✕ : supprimer l'obstacle (un simple clic)
             [ob["lat"], ob["lon"]],
             tooltip=(f"{t('obst_delete')}" f'<span style="display:none">@y:{ob["uid"]}:0</span>'),
@@ -1436,7 +1511,7 @@ def rating(ratio: float) -> int:
     return next((k for limit, k in RATING_STEPS if ratio >= limit), 1)
 
 
-with tab5:
+with tab_prod:
     kwp = sum(a["kwp"] for a in arrays)
     if not st.session_state.show_panels:
         st.session_state.pop("system", None)
