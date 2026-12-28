@@ -23,14 +23,15 @@ class ApiError(RuntimeError):
         self.source, self.detail = source, detail
 
 
-def fetch(url: str, params: dict | None = None, source: str = "API", cooldown: float = 0) -> requests.Response:
+def fetch(url: str, params: dict | None = None, source: str = "API", cooldown: float = 0,
+          accept: str = "*/*") -> requests.Response:
     """Requête sans cache. cooldown : après une panne, durée (s) pendant laquelle on échoue tout de suite
     au lieu de réessayer."""
     until, detail = _down.get(source, (0, ""))
     if time.monotonic() < until:
         raise ApiError(source, detail)
     try:
-        r = requests.get(url, params=params, timeout=TIMEOUT)
+        r = requests.get(url, params=params, timeout=TIMEOUT, headers={"Accept": accept})
     except requests.RequestException as e:
         raise _outage(source, type(e).__name__, cooldown) from e
     if not r.ok:
@@ -50,13 +51,13 @@ def _outage(source: str, detail: str, cooldown: float) -> ApiError:
 
 
 def get_json(url: str, params: dict | None = None, source: str = "API", cooldown: float = 0,
-             shrink=None) -> dict | list:
+             shrink=None, accept: str = "*/*") -> dict | list:
     """JSON avec cache disque. shrink : réduit la réponse avant de la mettre en cache."""
     key = hashlib.sha1(json.dumps([url, sorted((params or {}).items())], default=str).encode()).hexdigest()
     path = CACHE_DIR / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    r = fetch(url, params, source, cooldown)
+    r = fetch(url, params, source, cooldown, accept)
     try:
         data = r.json()
     except ValueError as e:  # page de maintenance servie avec un code 200 (vu sur PVGIS)

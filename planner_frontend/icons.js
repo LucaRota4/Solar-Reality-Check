@@ -1,0 +1,28 @@
+// Icônes au trait, grille 24 x 24
+const ICONS = {
+  dish: '<circle cx="13.500" cy="12" r="7.500"/><circle cx="13.500" cy="12" r="3.500"/><path d="M3 4v16M1.500 4v4.500a1.500 1.500 0 0 0 3 0V4"/>',
+  wash: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M7 5h4"/><circle cx="12" cy="14" r="4.5"/><path d="M8 14c1.300-1.200 2.700-1.200 4 0s2.700 1.200 4 0"/>',
+  dry: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M7 5h4"/><circle cx="12" cy="14" r="4.500"/><path d="M10.500 16.500c-1-1.500 1-2 0-4M13.500 16.500c-1-1.500 1-2 0-4"/>',
+  kettle: '<path d="M7 8h9l1.500 12h-12zM9 8V5h5v3M16.500 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1M7 10 3.500 8"/>',
+  cook: '<path d="M4 11h13v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM17 13h4M8 8c-1-1.300 1-2 0-4M12 8c-1-1.300 1-2 0-4"/>',
+  oven: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M7.500 5.500h.01M12 5.500h.01M16.500 5.500h.01"/><rect x="7" y="11" width="10" height="7" rx="1"/>',
+  microwave: '<rect x="2" y="6" width="20" height="12" rx="2"/><rect x="5" y="9" width="10" height="6" rx="1"/><path d="M18.500 9.500h.01M18.500 12h.01M18.500 14.500h.01"/>',
+  coffee: '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2.500 2.500 0 0 1 0 5h-2M8 6.500c-.8-1 .8-1.500 0-3M12 6.500c-.8-1 .8-1.500 0-3M4 21h13"/>',
+  tv: '<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>',
+  computer: '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2 19h20"/>',
+  vacuum: '<circle cx="8" cy="16" r="5"/><circle cx="8" cy="16" r="1.500"/><path d="M12 13c2-7 7-10 8-5l1 11M18 20h4"/>',
+  iron: '<path d="M3 18h18l-2-8a3 3 0 0 0-3-2H9M3 18c0-4 3-6 7-6h9"/>',
+  hair: '<path d="M4 6h9a4 4 0 0 1 0 8H4zM9 14l1 6h3l-.500-6M18 8l3-1M18.500 10.500h3M18 13l3 1"/>',
+  ebike: '<circle cx="5.500" cy="16" r="3.500"/><circle cx="18.500" cy="16" r="3.500"/><path d="M5.500 16 9 9h6l3.500 7M9 9l3 7h-6.500M15 9l-1-3h3M7.500 8H10"/>',
+  cooling: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
+  pool: '<path d="M2 15c1.700-1.500 3.300-1.500 5 0s3.300 1.500 5 0 3.300-1.500 5 0 3.300 1.500 5 0M2 19.500c1.700-1.500 3.300-1.500 5 0s3.300 1.500 5 0 3.300-1.500 5 0 3.300 1.500 5 0M8 12V5a2 2 0 0 1 4 0M16 12V5a2 2 0 0 1 4 0M8 8.500h8"/>',
+  heater: '<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M8 7v11M12 7v11M16 7v11M6 18v3M18 18v3"/>',
+  sauna: '<path d="M3 20h18M5 20v-4h14v4M8 13c-1.500-2 1.500-3 0-5.500M12 13c-1.500-2 1.500-3 0-5.500M16 13c-1.500-2 1.500-3 0-5.500"/>',
+  other: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+  boiler: '<rect x="6" y="2" width="12" height="17" rx="4"/><path d="M10 19v3M14 19v3M12 7c2 2.500 3 3.500 3 5a3 3 0 0 1-6 0c0-1.500 1-2.500 3-5z"/>',
+  ev: '<path d="M3 16v-4l2-1 2-4h8l3 4 3 1v4h-2.500M8.500 16h7M3 16h2"/><circle cx="7" cy="16.500" r="1.800"/><circle cx="17.300" cy="16.500" r="1.800"/><path d="m12.500 8.500-1.500 2.500h2.500L12 13.500"/>',
+  heat_pump: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="10" cy="12" r="4.500"/><path d="M10 7.500c1.500 2 1.500 3 0 4.500-1.500 1.500-1.500 2.500 0 4.500M5.500 12c2-1.500 3-1.500 4.500 0s2.500 1.500 4.500 0M18 9v6"/>',
+  rest: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M6 9h12M9 5v1.500M9 12v3"/>',
+  left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>', undo: '<path d="M4 9h10a6 6 0 0 1 0 12H8M4 9l5-5M4 9l5 5"/>',
+};
+const icon = (k, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ICONS.other}</svg>`;

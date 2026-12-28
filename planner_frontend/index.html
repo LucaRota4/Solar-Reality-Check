@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="app" hidden>
+  <section>
+    <div class="bar" id="daybar">
+      <button class="round" id="dprev"></button><div id="dname"></div><button class="round" id="dnext"></button>
+      <span class="grow"></span>
+      <button class="pill" id="summer"></button><button class="pill" id="winter"></button>
+    </div>
+    <div id="scene"></div>
+    <div class="bar" id="playbar">
+      <button id="play"></button><div id="clock"></div>
+      <input type="range" id="scrub" min="0" max="1439" step="1">
+    </div>
+    <p id="say" aria-live="off"></p>
+  </section>
+  <section>
+    <h3 id="h-lanes"></h3><p class="note" id="n-lanes"></p>
+    <div id="legend"></div>
+    <div id="tl">
+      <div class="row chartrow"><div class="lab" id="ylab"></div><div class="plot" id="chart"></div></div>
+      <div class="row axis"><div class="lab"></div><div class="plot" id="hours"></div></div>
+      <div id="lanes"></div>
+      <div id="headwrap"><div id="head"></div></div>
+    </div>
+    <div class="bar"><button class="main" id="add"></button><button class="pill" id="undo"></button></div>
+    <div id="menu" hidden></div>
+  </section>
+  <section>
+    <h3 id="h-cal"></h3><p class="note" id="n-cal"></p>
+    <div class="bar"><button class="round" id="mprev"></button><div id="mname"></div><button class="round" id="mnext"></button></div>
+    <div id="cal"></div>
+    <p id="msum"></p>
+  </section>
+</div>
+<script src="icons.js"></script>
+<script src="planner.js"></script>
+</body></html>

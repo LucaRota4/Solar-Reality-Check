@@ -21,6 +21,7 @@ DWELLINGS = {
     "h5": {"annual": 7500, "boiler": True, "hp": False},
     "h7": {"annual": 13000, "boiler": True, "hp": True},
 }
+SEASONS = {"all": range(1, 13), "summer": range(5, 10), "winter": (10, 11, 12, 1, 2, 3, 4)}  # mois d'utilisation d'un appareil
 HEATING_LIMIT = 15  # °C : au-dessus, la pompe à chaleur ne chauffe pas la maison
 # Poids du reste de la consommation. Calé pour que le ménage H4 par défaut, toujours présent, retrouve la répartition
 # horaire de l'ElCom (à moins de 20 % près par tranche, voir tests/test_load.py).
@@ -38,6 +39,7 @@ class Calendar:
         self.days = int(day.max()) + 1
         self.pos = np.full((self.days, 24), -1)  # position de la minute 0 de chaque heure ; -1 si elle n'existe pas
         self.pos[day[::-1], hours.hour.to_numpy()[::-1]] = np.arange(len(hours))[::-1] * 60  # garde la 1re en octobre
+        self.month = hours.month.to_numpy()[np.searchsorted(day, np.arange(self.days))]
         self.weekday = np.array([(hours[0].dayofweek + d) % 7 for d in range(self.days)])
         self.minute_day = np.repeat(day, 60)
         self.minute_hour = np.repeat(hours.hour.to_numpy(), 60) + np.tile(np.arange(60) / 60, len(hours))
@@ -69,21 +71,34 @@ def _add(out: np.ndarray, start: int, power: np.ndarray):
         out[start:end] += power[:end - start]
 
 
+def run_days(cal: Calendar, d: dict, offset: float = 0) -> np.ndarray:
+    """Jours de l'année où l'appareil tourne. `every` peut être décimal : 3 fois par semaine = tous les 7/3 jours."""
+    every = max(1, d["every"])
+    first = d.get("phase", offset) % every
+    days = np.floor(first + np.arange(int(cal.days / every) + 2) * every).astype(int)
+    days = days[days < cal.days]
+    return days[np.isin(cal.month[days], list(SEASONS[d.get("season", "all")]))]
+
+
 def appliance(cal: Calendar, presence, d: dict, offset: int = 0) -> np.ndarray:
     """Un appareil lancé tous les `every` jours aux heures `times`. `home` : seulement si quelqu'un est là."""
     out, power = np.zeros(cal.n), cycle(d["shape"], d["kwh"], d["minutes"])
-    for day in range(offset % d["every"], cal.days, d["every"]):
+    for day in run_days(cal, d, offset):
         for h in d["times"]:
             if not d["home"] or is_home(presence, cal.weekday[day], h):
                 _add(out, cal.at(day, h), power)
     return out
 
 
+def charge_power(kwh: float, kw: float) -> np.ndarray:
+    full, rest = divmod(kwh / kw * 60, 1)
+    return np.append(np.full(int(full), kw), kw * rest)
+
+
 def charge(cal: Calendar, kwh: float, kw: float, start: float, days=range(7)) -> np.ndarray:
     """Charge à puissance fixe jusqu'à l'énergie voulue (chauffe-eau, voiture)."""
     out = np.zeros(cal.n)
-    full, rest = divmod(kwh / kw * 60, 1)
-    power = np.append(np.full(int(full), kw), kw * rest)
+    power = charge_power(kwh, kw)
     for day in range(cal.days):
         if cal.weekday[day] in days:
             _add(out, cal.at(day, start), power)
@@ -114,8 +129,12 @@ def big_load(cal: Calendar, home: dict, name: str, temp=None, start: float | Non
         return heat_pump(b["kwh"], temp)
     if name == "boiler":
         return charge(cal, b["kwh"], b["kw"], b["start"] if start is None else start)
-    days = b["days"]
-    return charge(cal, b["km"] * b["kwh100"] / 100 / max(1, len(days)), b["kw"], b["start"] if start is None else start, days)
+    return charge(cal, ev_kwh(b), b["kw"], b["start"] if start is None else start, b["days"])
+
+
+def ev_kwh(b: dict) -> float:
+    """Énergie d'une charge : les km de la semaine répartis sur les jours de charge."""
+    return b["km"] * b["kwh100"] / 100 / max(1, len(b["days"]))
 
 
 BIG = ("boiler", "heat_pump", "ev")

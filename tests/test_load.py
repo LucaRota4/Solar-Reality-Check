@@ -21,7 +21,7 @@ def device(shape, kwh, minutes, every, times, home):
     return dict(name=shape, shape=shape, kwh=kwh, minutes=minutes, every=every, times=times, home=home)
 
 
-# Mêmes appareils que device_table() dans views/analysis.py
+# Mêmes appareils que household.device_table()
 DEVICES = [device("heat_twice", 1.0, 150, 3, [20], False), device("heat_start", 0.8, 120, 3, [18.5], False),
            device("constant", 1.5, 100, 3, [20.5], False), device("constant", 0.1, 3, 1, [7, 16], True),
            device("pulsed", 0.8, 40, 1, [11.75, 18.5], True), device("pulsed", 1.0, 60, 4, [18], True)]

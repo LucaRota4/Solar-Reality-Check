@@ -26,7 +26,7 @@ class Response:
 
 def fake_api(pvgis_up, log):
     """PVGIS : 1000 W à 12:10 UTC chaque jour. Open-Meteo : 1000 W/m² à 25 °C de cellule sur l'heure 12-13 UTC."""
-    def get(url, params, timeout):
+    def get(url, params, timeout, headers=None):
         log.append(url)
         if "jrc" in url:
             if not pvgis_up:

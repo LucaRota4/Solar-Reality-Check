@@ -6,7 +6,7 @@ import streamlit as st
 
 from i18n import LANG_NAMES, LANGS, t
 
-st.set_page_config(page_title="Solar Reality Check", page_icon=":material/solar_power:", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Solar Reality Check", page_icon=":material/solar_power:", layout="wide", initial_sidebar_state="auto")
 
 if "lang" not in st.session_state:
     st.session_state.lang = "fr"
@@ -39,6 +39,7 @@ h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 
 pages = [
     st.Page("views/estimate.py", title=t("nav_estimate"), icon=":material/solar_power:", default=True),
+    st.Page("views/understand.py", title=t("nav_understand"), icon=":material/wb_sunny:"),
     st.Page("views/analysis.py", title=t("nav_analysis"), icon=":material/query_stats:"),
     st.Page("views/data.py", title=t("nav_data"), icon=":material/dataset:"),
 ]
@@ -60,6 +61,6 @@ GITHUB_LOGO = (
 st.markdown(
     f'<div class="credits"><span>{t("built_by")}</span>'
     f'<a href="https://github.com/LucaRota4" target="_blank" rel="noopener">{GITHUB_LOGO}<span>LucaRota4</span></a>'
-    "<span>· sonnendach.ch · PVGIS · Open-Meteo · MeteoSwiss</span></div>",
+    "<span>· sonnendach.ch · PVGIS · Open-Meteo · MeteoSwiss · ElCom</span></div>",
     unsafe_allow_html=True,
 )

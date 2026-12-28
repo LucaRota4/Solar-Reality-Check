@@ -13,6 +13,7 @@ st.markdown(
     f"- [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api) · {t('src_meteo')}\n"
     f"- [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) · {t('src_station')}\n"
     f"- [ElCom](https://www.elcom.admin.ch/) · {t('src_elcom')}\n"
+    f"- [ElCom](https://www.strompreis.elcom.admin.ch/) · [OFEN](https://www.bfe.admin.ch/) · {t('src_prices')}\n"
     "- [SWISSIMAGE](https://www.swisstopo.admin.ch/) · © swisstopo"
 )
 
