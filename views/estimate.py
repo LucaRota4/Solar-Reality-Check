@@ -1,4 +1,5 @@
 """Estimation solaire : adresse -> toit -> pans équipés -> production annuelle."""
+import datetime as dt
 import math
 import re
 
@@ -16,7 +17,8 @@ from search_box import address_box
 import geo
 import pv
 import roof3d
-from charts import BLUE, real_year, source_help, style
+import shade
+from charts import BLUE, real_year, shade_heatmap, source_help, style
 from http_cache import ApiError
 from i18n import kwh, klass, lang, months, orientation, t, t_fixed
 
@@ -29,6 +31,7 @@ MAP_HEIGHT = 580
 SWISS_CENTER, SWISS_ZOOM = (46.82, 8.23), 8
 OBSTACLE = "#ff8c1a"
 CUSTOM = "#a78bfa"  # pans dessinés à la main
+TREE, NEIGHBOUR = "#3fae5a", "#c9ccd3"  # arbres et bâtiments voisins
 STEP = 0.25  # pas du décalage des panneaux, en m
 # Petits formats du commerce : largeur, longueur (m), puissance (Wc). MegaSlate II de 3S (Suisse), module de toiture
 # intégré, https://solarchitecture.ch/product-3s-megaslate-ii/
@@ -337,6 +340,8 @@ st.session_state.setdefault("obstacles", [])  # {lon, lat, w, l, face_id, kind}
 st.session_state.setdefault("epoch", 0)  # change quand il faut recréer la carte (efface le tracé en cours)
 st.session_state.setdefault("custom_n", 0)
 st.session_state.setdefault("obst_n", 0)
+st.session_state.setdefault("around", [])  # arbres et bâtiments voisins {uid, kind, lon, lat, h, dz, ...}
+st.session_state.setdefault("around_n", 0)
 st.session_state.setdefault("active_face", None)  # pan dessiné en cours de modification : lui seul a ses poignées
 st.session_state.setdefault("active_obst", None)  # obstacle en cours de modification
 st.session_state.setdefault("manual", {})  # pan -> panneaux posés à la main [{id, lon, lat, land}]
@@ -423,6 +428,8 @@ def handle_click(out, tool) -> bool:
         st.session_state.manual_n += 1
         st.session_state.manual[fid].append({"id": st.session_state.manual_n, "lon": pos[0], "lat": pos[1], "land": land})
         return True
+    if tool in ("tree", "bld"):
+        return add_around(tool, c_lon, c_lat, hit)
     if tool == "add":
         for ob in reversed(st.session_state.obstacles):  # clic sur un obstacle existant : il devient l'actif
             if ob["face_id"] in store and geo.contains(geo.obstacle_rect(store[ob["face_id"]], ob), c_lon, c_lat):
@@ -444,8 +451,55 @@ def handle_click(out, tool) -> bool:
         if geo.contains(geo.obstacle_rect(store[ob["face_id"]], ob), c_lon, c_lat):
             obstacles.remove(ob)
             return True
+    for o in st.session_state.around:  # arbre sous le clic
+        if o["kind"] == "tree" and geo.dist_m(o["lon"], o["lat"], c_lon, c_lat) <= o["d"] / 2:
+            remove_around(o["uid"])
+            return True
     st.toast(t("click_no_obstacle"), icon=":material/roofing:")
     return False
+
+
+def add_around(kind, lon, lat, hit) -> bool:
+    """Pose un arbre à l'endroit cliqué, ou ajoute le bâtiment voisin cliqué (son contour vient du cadastre)."""
+    new = {"kind": kind, "lon": lon, "lat": lat}
+    if kind == "tree":
+        new |= {"h": 15.0, "d": 8.0, "evergreen": False}
+    else:
+        if hit is None:  # toit pas encore chargé
+            try:
+                store.update({f["id"]: f for f in roofs(lat, lon)})
+            except ApiError as e:
+                fail(e)
+            hit = next((f for f in store.values() if geo.contains(f["ring"], lon, lat)), None)
+        new |= {"h": 8.0, "w": 10.0, "l": 10.0, "rot": 0, "rings": None}
+        if hit is not None:
+            b = hit["building_id"]
+            if b == -1 or any(f["building_id"] == b for f in bfaces):
+                st.toast(t("ar_own"), icon=":material/home:")
+                return False
+            if any(o.get("building") == b for o in st.session_state.around):
+                return False
+            rings = [geo.simplify(f["ring"]) for f in store.values() if f["building_id"] == b]
+            pts = [p for r in rings for p in r]
+            new |= {"rings": rings, "building": b, "lon": sum(p[0] for p in pts) / len(pts), "lat": sum(p[1] for p in pts) / len(pts)}
+    st.session_state.around_n += 1
+    here, home = shade.ground_height(new["lat"], new["lon"]), shade.ground_height(loc["lat"], loc["lon"])
+    new |= {"uid": st.session_state.around_n, "dz": round(here - home, 1) if here is not None and home is not None else 0.0}
+    st.session_state.around.append(new)
+    return True
+
+
+def remove_around(uid):
+    st.session_state.around[:] = [o for o in st.session_state.around if o["uid"] != uid]
+
+
+def around_rings(o):
+    """Contours (lon, lat) d'un bâtiment voisin : ceux du cadastre, ou un rectangle réglé à la main."""
+    if o["rings"]:
+        return o["rings"]
+    a, (_, back) = math.radians(o["rot"]), shade.local(o["lon"], o["lat"])
+    return [[list(back(x * math.cos(a) + y * math.sin(a), y * math.cos(a) - x * math.sin(a)))
+             for x, y in ((-o["w"] / 2, -o["l"] / 2), (o["w"] / 2, -o["l"] / 2), (o["w"] / 2, o["l"] / 2), (-o["w"] / 2, o["l"] / 2))]]
 
 
 SNAP_M = 0.6  # rayon d'aimantation des coins entre pans dessinés, en m
@@ -568,6 +622,7 @@ def clear_all():
     st.session_state.manual.clear()
     st.session_state.manual_pending.clear()
     st.session_state.obstacles.clear()
+    st.session_state.around.clear()
     st.session_state.shifts.clear()
     st.session_state.show_panels = False
     st.session_state.epoch += 1
@@ -633,7 +688,7 @@ def handle_drag(out) -> bool:
     hauteur."""
     tip = (out or {}).get("last_object_clicked_tooltip") or ""
     pos = (out or {}).get("last_object_clicked")
-    m = re.search(r"@([cohfp]):(\d+):(-?[\d.]+)\s*@drag", tip)
+    m = re.search(r"@([cohfpt]):(\d+):(-?[\d.]+)\s*@drag", tip)
     side = re.search(r"@s:(\d+):(\d+):(-?[\d.]+)\s*@drag", tip)
     size = re.search(r"@b:(\d+):([wl]):(-?[\d.]+)\s*@drag", tip)
     if not (m or side or size) or not pos:
@@ -665,6 +720,12 @@ def handle_drag(out) -> bool:
         st.session_state.points[a][2] = float(m.group(3))
         st.session_state.z_ver += 1
         sync_custom()
+        return True
+    if kind == "t":  # arbre ou bâtiment voisin a, déposé ailleurs
+        o = next((o for o in st.session_state.around if o["uid"] == a), None)
+        if o is None:
+            return False
+        o.update(lon=lon, lat=lat)
         return True
     if kind == "p":  # panneau a de la disposition à la main : déposé ailleurs
         for fid, lst in st.session_state.manual.items():
@@ -726,7 +787,7 @@ def handle_drag(out) -> bool:
 def handle_delete_click(out) -> bool:
     """Clic simple sur le ✕ d'un pan dessiné ou d'un obstacle : il est supprimé."""
     tip = (out or {}).get("last_object_clicked_tooltip") or ""
-    m = re.search(r"@([xy]):(\d+):0", tip)
+    m = re.search(r"@([xyz]):(\d+):0", tip)
     if not m or "@drag" in tip:
         return False
     key = (st.session_state.get("map_state"), out.get("last_object_clicked_count"), "x")
@@ -738,6 +799,10 @@ def handle_delete_click(out) -> bool:
         if not any(f["id"] == target for f in custom):  # déjà supprimé : rien à faire (évite de boucler)
             return False
         delete_drawn(target)
+    elif m.group(1) == "z":
+        if not any(o["uid"] == target for o in st.session_state.around):
+            return False
+        remove_around(target)
     else:
         if not any(o.get("uid") == target for o in st.session_state.obstacles):
             return False
@@ -847,6 +912,7 @@ def reset_roof():
     """Nouveau toit : on efface les choix du précédent (pans, obstacles, positions, pans dessinés)."""
     st.session_state.sel_faces = []
     st.session_state.obstacles.clear()
+    st.session_state.around.clear()
     st.session_state.shifts.clear()
     st.session_state.custom_faces.clear()
     st.session_state.points = {}
@@ -880,7 +946,7 @@ tr = t_fixed()
 sb = st.sidebar
 sb_tool, sb_params, sb_manual, sb_drawn, sb_map = (sb.container() for _ in range(5))
 draw_slot, map_c = st.container(), st.container()
-TOOLS = ["faces", "draw", "panels", "add", "del"]
+TOOLS = ["faces", "draw", "panels", "add", "tree", "bld", "del"]
 if st.session_state.get("tool_sel") not in TOOLS:  # valeur d'une ancienne session
     st.session_state.tool_sel = "faces"
 with sb_tool:
@@ -988,7 +1054,7 @@ def nudge(fid, ds, dd):
 STEP_KEY = f"steps-{lang()}"
 
 
-OBSTACLE_TOOLS = ("add", "del")
+OBSTACLE_TOOLS = ("add", "tree", "bld", "del")
 
 
 def step_opened():
@@ -1038,8 +1104,9 @@ with sb_params:
 
 # ---- Étape 2 : obstacles, avant les panneaux : ils décident de la place qui reste -------------
 with tab_obst:
+    st.markdown(f"#### {t('obst_roof')}")
     st.caption(t("obst_note"))
-    if tool not in OBSTACLE_TOOLS:
+    if tool != "add":
         st.button(t("obst_start"), icon=":material/add_location_alt:", on_click=set_tool, args=("add",))
     kinds = [*OBSTACLE_PRESETS, "obst_custom"]
     st.markdown(f"**{t('obst_new')}**")
@@ -1066,6 +1133,53 @@ with tab_obst:
                       width="stretch", help=t("obst_delete"))
         if len(obs_list) > 1:
             st.button(t("obst_clear", n=len(obs_list)), icon=":material/delete_sweep:", on_click=obs_list.clear)
+
+    # Ce qui fait de l'ombre depuis l'extérieur du toit
+    st.markdown(f"#### {t('ar_title')}")
+    st.caption(t("ar_note"))
+    a1, a2, _ = st.columns([1.3, 1.6, 2])
+    a1.button(t("tool_tree"), icon=":material/park:", on_click=set_tool, args=("tree",), width="stretch",
+              type="primary" if tool == "tree" else "secondary")
+    a2.button(t("tool_bld"), icon=":material/apartment:", on_click=set_tool, args=("bld",), width="stretch",
+              type="primary" if tool == "bld" else "secondary")
+    if tool in ("tree", "bld"):
+        st.info(t(f"ar_click_{tool}"), icon=":material/ads_click:")
+    around = st.session_state.around
+    eave = 5.0
+    if around:
+        eave = st.number_input(t("ar_eave"), 0.0, 60.0, 5.0, 0.5, key="eave", help=t("ar_eave_help"), width=280)
+    counts = {"tree": 0, "bld": 0}
+    for o in around:
+        uid, tree = o["uid"], o["kind"] == "tree"
+        counts[o["kind"]] += 1
+        o["name"] = f"{t('ar_' + o['kind'])} {counts[o['kind']]}"
+        o.setdefault("start", {k: o[k] for k in ("h", "d", "dz", "w", "l", "rot") if k in o})  # valeur de départ des champs
+        dx, dy = shade.local(lon, lat)[0](o["lon"], o["lat"])
+        away = t("ar_away", m=f"{math.hypot(dx, dy):.0f}", dir=orientation(math.degrees(math.atan2(-dx, -dy))).split(" (")[0])
+        st.markdown(f"**{o['name']}** · {away}")
+        cols = st.columns([1.2, 1.2, 1.2, 1.5, 1.1] if tree or o["rings"] else [1, 1, 1, 1, 1.2, 1.1], vertical_alignment="bottom")
+        field = lambda col, k, lo, hi, step: col.number_input(  # noqa: E731
+            t(f"ar_{k}"), lo, hi, o["start"][k], step, key=f"ar-{k}-{uid}", help=t("ar_dz_help") if k == "dz" else None)
+        o["h"] = field(cols[0], "h", 1.0, 150.0, 0.5)
+        if tree:
+            o["d"] = field(cols[1], "d", 0.5, 40.0, 0.5)
+            o["evergreen"] = cols[3].selectbox(t("ar_leaves"), [False, True], format_func=lambda e: tr("ar_ever" if e else "ar_decid"),
+                                               key=f"ar-ever-{uid}")
+        elif not o["rings"]:
+            o["w"], o["l"] = field(cols[1], "w", 1.0, 200.0, 0.5), field(cols[2], "l", 1.0, 200.0, 0.5)
+            o["rot"] = field(cols[3], "rot", -90, 90, 5)
+        o["dz"] = field(cols[2 if tree else 1 if o["rings"] else 4], "dz", -200.0, 200.0, 0.5)
+        cols[-1].button(t("delete"), icon=":material/delete:", key=f"ar-del-{uid}", on_click=remove_around, args=(uid,), width="stretch")
+    sun_at = None
+    if around:
+        s1, s2 = st.columns(2)
+        month = s1.select_slider(t("ar_day"), range(1, 13), 12, format_func=lambda m, names=months(): f"21 {names[m - 1]}", key="sun_month")
+        clock = s2.slider(t("ar_hour"), dt.time(5), dt.time(21, 45), dt.time(12), dt.timedelta(minutes=15), format="HH:mm", key="sun_hour")
+        when = pd.Timestamp(year=pv.LAST_YEAR, month=month, day=21, hour=clock.hour, minute=clock.minute, tz=pv.TZ)
+        (az_s,), (el_s,) = shade.sun(pd.DatetimeIndex([when]).tz_convert("UTC"), lat, lon)
+        sun_at = (az_s, el_s)
+        st.caption(t("ar_sun_down") if el_s <= 0 else t("ar_sun", el=f"{el_s:.0f}", dir=orientation(az_s).split(" (")[0]))
+    shade_box = st.container()  # perte sur l'année, remplie quand les panneaux sont connus
     next_button(3)
 obs_by_face = {}
 for ob in st.session_state.obstacles:
@@ -1101,7 +1215,7 @@ with sb_map:
     st.markdown(f"**{t('sb_map')}**")
     st.button(t("recenter"), icon=":material/center_focus_strong:", on_click=recenter, width="stretch")
     st.button(t("clear_sel"), icon=":material/delete_sweep:", key="sb-clear-all", width="stretch",
-              disabled=not (bfaces or st.session_state.obstacles or custom), help=t("clear_sel_help"),
+              disabled=not (bfaces or st.session_state.obstacles or custom or st.session_state.around), help=t("clear_sel_help"),
               on_click=clear_all)
 
 with tab_panels:
@@ -1233,6 +1347,30 @@ if by_heights:
 
 # Nombre de panneaux voulu : on remplit d'abord les pans les mieux ensoleillés
 capacity = sum(a["panels"] for a in arrays)
+
+# Ombres : chaque pan reçoit les points de ses panneaux et ce qui l'entoure, pv.py en déduit la production
+to_xy, to_lonlat = shade.local(lon, lat)
+xy = lambda p: tuple(round(q, 2) for q in to_xy(*p[:2]))  # noqa: E731
+objects = tuple(("tree", *xy((o["lon"], o["lat"])), o["dz"], o["h"], o["d"], o["evergreen"]) if o["kind"] == "tree" else
+                ("bld", o["dz"] + o["h"], tuple(tuple(map(xy, ring)) for ring in around_rings(o))) for o in around)
+
+
+def roof_height(f):
+    """Hauteur du pan au-dessus du sol en un point. Les hauteurs dessinées comptent depuis le sol si le plus bas des
+    coins est à 2 m ou plus ; sinon le bas du pan est à la hauteur de gouttière indiquée."""
+    if f.get("custom"):
+        base = 0.0 if min(f["z"]) >= 2 else eave - min(f["z"])
+        return lambda p: geo.fit_plane_z(f["ring"], f["z"], *p[:2]) + base
+    return lambda p: geo.plane_z(f["ring"], f["tilt"], f["azimuth"], *p[:2]) + eave
+
+
+for a in arrays if objects else []:
+    if a["face_id"] is None:
+        continue
+    height = roof_height(fe_by_id[a["face_id"]])
+    spots = [[sum(p[i] for p in r) / len(r) for i in (0, 1)] for r in a["layout"] or [fe_by_id[a["face_id"]]["ring"]]]
+    spots = spots[::max(1, math.ceil(len(spots) / 16))]  # 16 points par pan suffisent
+    a["shade"] = (tuple((*xy(p), round(height(p), 2)) for p in spots), objects)
 manual_ids = set(st.session_state.manual)  # les pans à la main gardent leurs panneaux
 if not auto:
     left = max(target - sum(a["panels"] for a in arrays if a["face_id"] in manual_ids), 0)
@@ -1279,6 +1417,19 @@ with sb_manual:
             st.session_state[f"man-{fid}"] = fid in st.session_state.manual or fid in st.session_state.manual_pending
             n_txt = f" ({t('panels_count', n=count.get(fid, 0))})" if fid in st.session_state.manual else ""
             st.toggle(f"{f['label']} · {t('by_hand')}{n_txt}", key=f"man-{fid}", on_change=set_manual, args=(fid,))
+
+if objects and any(a["kwp"] > 0 for a in arrays):
+    with shade_box:
+        try:
+            with st.spinner(t("loading_production")):
+                lost, table = pv.shade_summary(lat, lon, [a for a in arrays if a["kwp"] > 0])
+            c1, c2 = st.columns([1, 2.6], vertical_alignment="center")
+            c1.metric(t("ar_loss"), f"−{lost:.1%}".replace("−0.0%", "0%"), help=t("ar_loss_help"))
+            c2.plotly_chart(shade_heatmap(table), width="stretch", key="shade-heat")
+            st.caption(t("ar_hyp"))
+        except ApiError as e:
+            st.warning(t("api_error", source=e.source, detail=e.detail), icon=":material/cloud_off:")
+
 
 def model_panel():
     """Maquette 3D des pans dessinés et tableau des hauteurs, sous la carte."""
@@ -1478,6 +1629,31 @@ with map_slot:
                 '<div style="width:22px;height:22px;border-radius:50%;background:#d9534f;color:#fff;'
                 'font:700 12px/20px Inter,sans-serif;text-align:center;border:2px solid #fff;cursor:pointer;'
                 'box-shadow:0 0 3px rgba(0,0,0,.7)">✕</div>')),
+        ).add_to(dyn)
+    if sun_at and objects and sun_at[1] > 0:  # ombre au sol à la hauteur du toit, au moment choisi à l'étape 2
+        bases = [min(map(roof_height(f), f["ring"])) for f in fe_by_id.values()]
+        shadow = [[to_lonlat(x, y)[::-1] for x, y in ring] for ob in objects
+                  for ring in shade.footprint(ob, *sun_at, sum(bases) / len(bases) if bases else eave) if len(ring) >= 3]
+        if shadow:
+            folium.Polygon(shadow, stroke=False, fill=True, fill_color="#05070d", fill_opacity=0.55, fill_rule="nonzero",
+                           interactive=False).add_to(dyn)
+    for o in st.session_state.around:
+        tree, icon = o["kind"] == "tree", "🌳" if o["kind"] == "tree" else "🏢"
+        if tree:
+            folium.Circle([o["lat"], o["lon"]], radius=o["d"] / 2, color=TREE, weight=2, fill=True, fill_color=TREE,
+                          fill_opacity=0.35, interactive=False).add_to(dyn)
+        else:
+            for ring in around_rings(o):
+                folium.Polygon([(y, x) for x, y in ring], color=NEIGHBOUR, weight=1.5, fill=True, fill_color=NEIGHBOUR,
+                               fill_opacity=0.35, interactive=False).add_to(dyn)
+        movable = tool in OBSTACLE_TOOLS and (tree or not o["rings"])  # un bâtiment du cadastre reste à sa place
+        folium.Marker(
+            [o["lat"], o["lon"]], draggable=movable, z_index_offset=800,
+            tooltip=f"{o.get('name', '')} · {o['h']:.0f} m" + (f" ({t('drag_hint')})" if movable else "")
+                    + f'<span style="display:none">@t:{o["uid"]}:0</span>',
+            icon=folium.DivIcon(icon_size=(74, 24), icon_anchor=(37, 12), html=(
+                f'<div style="text-align:center;font:600 12px/22px Inter,sans-serif;color:#fff;background:rgba(20,23,28,.8);'
+                f'border:1.5px solid {TREE if tree else NEIGHBOUR};border-radius:12px;white-space:nowrap">{icon} {o["h"]:.0f} m</div>')),
         ).add_to(dyn)
     dyn.add_child(DragEnd())  # en dernier : les marqueurs doivent déjà exister
     if tool == "draw":

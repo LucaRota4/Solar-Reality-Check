@@ -44,6 +44,17 @@ def net_heatmap(s: pd.Series, year: int) -> go.Figure:
     return _heatmap(s, year, t("c_net", y=year), colorscale=[[0, BOUGHT], [0.5, "#383838"], [1, SOLD]], zmin=-top, zmax=top)
 
 
+def shade_heatmap(table: pd.DataFrame) -> go.Figure:
+    """Part du soleil direct cachée aux panneaux (0 à 1) : une colonne par mois, une ligne par heure."""
+    fig = go.Figure(go.Heatmap(
+        x=months(), y=table.index, z=table.values * 100, colorscale=HEAT, zmin=0, zmax=100, xgap=2, ygap=2, hoverongaps=False,
+        hovertemplate="%{x}, %{y} h : <b>%{z:.0f} %</b><extra></extra>",
+        colorbar=dict(title="%", thickness=10, outlinewidth=0, tickfont_color=MUTED)))
+    style(fig, t("c_shade"), None, 300)
+    fig.update_yaxes(ticksuffix=" h", showgrid=False, autorange="reversed", dtick=3)
+    return fig
+
+
 def _heatmap(s: pd.Series, year: int, title: str, **scale) -> go.Figure:
     grid = s.groupby([s.index.hour, s.index.date]).mean().unstack().ffill()  # moyenne : heure doublée en octobre ; ffill : heure absente en mars
     days = list(grid.columns)

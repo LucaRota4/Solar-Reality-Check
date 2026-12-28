@@ -15,6 +15,7 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 - **Redraw what is wrong.** A cross roof or a missing face? Draw it yourself. Each corner is a draggable point with its own height, and tilt and orientation follow from the heights. Corners that land close to each other merge, new heights are inferred from the neighbouring roofs, and you can set the real length of every side or slide the whole face. The length of every side is written on the map, a 3D model shows the roof as you enter the heights, and a face whose corners do not lie on one plane is flagged. A detected face that is nearly right can be corrected instead of redrawn.
 - **Place the panels.** Faces are filled automatically inside their real outline, at the position where the most panels fit (edge margin, panel size and power adjustable). Where a face is too tight for the chosen panel, smaller off-the-shelf formats are tried (3S MegaSlate II, down to 98.5 × 72 cm), and the size can be set face by face. Or switch a face to hand placement: drag panels around with snapping, add them and remove them, even over an obstacle.
 - **Account for obstacles.** Roof windows, chimneys or custom sizes. They come before the panels, since they decide how much room is left. Automatic filling avoids them, and you can move, resize and delete them, in the list or directly on the map. Handles, numbers and measures only appear while you hover the face or obstacle they belong to.
+- **Add what casts a shadow.** Place a tree (height, crown width, evergreen or not) or click a neighbouring building and give its height; the ground level comes from swisstopo. The shadow is drawn on the map for the day and hour you pick, and the yearly loss is taken off the production and the consumption page.
 - **Rate the installation.** Each face and the whole installation get a rating (excellent, very good, good, medium, low) from the yield PVGIS computes for its tilt and orientation, compared with the best possible tilt and orientation at that location.
 - **Estimate the production.** Yearly and monthly yield from PVGIS for each face with its own tilt and orientation, with the assumptions shown next to the numbers.
 - **See a real year, hour by hour.** Pick any of the last ten years: every hour of the year on one chart, a sunny, ordinary or grey day of each month (or an exact date), and the years side by side.
@@ -34,8 +35,7 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 ## Assumptions and limits
 
 - Production is PVGIS's 2005-2023 average, computed for 1 kWp per face and scaled to the installed power. Real years come from PVGIS up to 2023 and from Open-Meteo afterwards; Open-Meteo has no terrain shading and uses a simpler panel model. System losses default to 14 % (cables, inverter, dust on the panels).
-- There is **no shading** model yet, and roof obstacles are not detected automatically.
-- Heights are relative to a common origin you choose; for now they drive the tilt, not shading.
+- Trees and neighbouring buildings only cast shadows if you add them; nothing around the house or on the roof is detected automatically. A tree crown lets 15 % of direct sun through in leaf and 55 % without leaves (orders of magnitude from Heisler, 1986), a neighbour's roof is flat, and the loss is proportional to the shaded area, which is optimistic for panels in series without optimisers. The shading loss has not been checked against measurements.
 - Appliance patterns are assumptions; the default household follows ElCom's H4 split within 20 % per time slot. It has not been compared with real smart-meter data yet.
 - The accuracy of the estimate has not been compared with real installations yet.
 - This is an indicative estimate. It does not replace an installer's study.
@@ -71,6 +71,7 @@ app.py                  entry point: navigation, language, style
 views/estimate.py       the estimate page: map, faces, panels, obstacles, production
 geo.py                  geometry: roof faces, panel layout, snapping, planes from heights
 roof3d.py               3D model of the drawn faces
+shade.py                shadows of trees and neighbouring buildings
 pv.py                   PVGIS and Open-Meteo production, average and hour by hour
 views/analysis.py       the consumption page: household settings and results
 load.py                 household consumption, minute by minute
