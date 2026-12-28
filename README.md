@@ -17,20 +17,22 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 - **Account for obstacles.** Roof windows, chimneys or custom sizes. Automatic filling avoids them, and you can move, resize and delete them. Handles, numbers and measures only appear while you hover the face or obstacle they belong to.
 - **Rate the installation.** Each face and the whole installation get a rating (excellent, very good, good, medium, low) from the yield PVGIS computes for its tilt and orientation, compared with the best possible tilt and orientation at that location.
 - **Estimate the production.** Yearly and monthly yield from PVGIS for each face with its own tilt and orientation, with the assumptions shown next to the numbers.
+- **See a real year, hour by hour.** Pick any of the last ten years: every hour of the year on one chart, a sunny, ordinary or grey day of each month (or an exact date), and the years side by side.
+- **Keep working when PVGIS is down.** The estimate switches to Open-Meteo and says so.
 - Available in French, German, Italian and English.
 
 ## What it will be able to do when it is finished (planned, not built yet)
 
 - **Value, not only energy.** Hourly Swiss market prices, the share of the production that is worth less than average (capture rate), the energy sold at low or negative prices, and the resulting loss in CHF.
 - **Tariff scenarios.** The current quarterly reference price compared with quarter-hourly pricing and with curtailment of the peaks.
-- **Real weather, year by year,** next to the long-term average.
+- **Consumption of the household:** presence, appliances, water heater, heat pump and electric car, all editable, to see what is used on site, sold and bought.
 - **Shading** from trees and neighbouring buildings, and inverter sizing and losses.
-- **Battery and self-consumption,** from a consumption profile.
+- **Battery,** and what it changes for that household.
 - **Long-term projection** with panel ageing.
 
 ## Assumptions and limits
 
-- Production is PVGIS's 2005-2023 average, computed for 1 kWp per face and scaled to the installed power. System losses default to 14 % (cables, inverter, dust on the panels).
+- Production is PVGIS's 2005-2023 average, computed for 1 kWp per face and scaled to the installed power. Real years come from PVGIS up to 2023 and from Open-Meteo afterwards; Open-Meteo has no terrain shading and uses a simpler panel model. System losses default to 14 % (cables, inverter, dust on the panels).
 - There is **no shading** model yet, and roof obstacles are not detected automatically.
 - Heights are relative to a common origin you choose; for now they drive the tilt, not shading.
 - The accuracy of the estimate has not been compared with real installations yet.
@@ -54,7 +56,7 @@ Downloaded data is cached on disk in `cache/` (ignored by git), so repeated runs
 | Roof faces, tilt, orientation, suitability | [sonnendach.ch](https://www.uvek-gis.admin.ch/BFE/sonnendach/), Swiss Federal Office of Energy, via the geo.admin.ch API |
 | Address search | geo.admin.ch SearchServer |
 | Solar production | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/), European Commission Joint Research Centre |
-| Historical hourly weather (for the planned year-by-year analysis) | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
+| Historical hourly weather (years after 2023, and fallback when PVGIS is unavailable) | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | Aerial imagery | SWISSIMAGE © swisstopo |
 | Street map | © OpenStreetMap contributors |
 
@@ -64,9 +66,11 @@ Downloaded data is cached on disk in `cache/` (ignored by git), so repeated runs
 app.py                  entry point: navigation, language, style
 views/estimate.py       the estimate page: map, faces, panels, obstacles, production
 geo.py                  geometry: roof faces, panel layout, snapping, planes from heights
-pv.py                   PVGIS and Open-Meteo production
+pv.py                   PVGIS and Open-Meteo production, average and hour by hour
+charts.py               chart style and the real-year section
 http_cache.py           JSON requests with disk cache
 i18n.py                 texts in French, German, Italian and English
+tests/                  python -m unittest discover tests
 search_box.py           address box with suggestions (small Streamlit component, no build step)
 ```
 

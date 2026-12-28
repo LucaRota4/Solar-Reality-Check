@@ -14,5 +14,8 @@ st.markdown(
     "- [SWISSIMAGE](https://www.swisstopo.admin.ch/) · © swisstopo"
 )
 
+st.subheader(t("src_diff_title"))
+st.markdown(t("src_diff"))
+
 st.subheader(t("data_method"))
 st.markdown(t("method_text"))

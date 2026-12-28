@@ -15,13 +15,10 @@ from search_box import address_box
 
 import geo
 import pv
+from charts import BLUE, real_year, source_help, style
 from http_cache import ApiError
 from i18n import kwh, klass, lang, months, orientation, t, t_fixed
 
-# Palette des graphiques (mode sombre) : encre, grille, séries
-INK, INK2, MUTED, GRID, AXIS = "#f0efec", "#c3c2b7", "#898781", "#2c2c2a", "#383835"
-BLUE, ORANGE = "#3987e5", "#d95926"
-BAND = "rgba(57,135,229,0.22)"
 # Carte : pans équipés en bleu, aptitude en rampe chaude (faible -> excellente)
 PANEL = "#3987e5"
 CLASS_COLORS = {1: "#d9d6cc", 2: "#e9cf8e", 3: "#e0a35a", 4: "#c96f3b", 5: "#9c4424"}
@@ -247,38 +244,9 @@ def roofs(lat, lon, radius=50):
     return geo.roofs_around(lat, lon, radius)
 
 
-@st.cache_data(show_spinner=False)
-def pvgis_best(lat, lon, loss):
-    return pv.pvgis_optimal(lat, lon, loss)
-
-
-@st.cache_data(show_spinner=False)
-def pvgis(lat, lon, tilt, az, loss):
-    return pv.pvgis_monthly(lat, lon, tilt, az, loss)
-
-
 def fail(e: ApiError):
     st.error(t("api_error", source=e.source, detail=e.detail), icon=":material/cloud_off:")
     st.stop()
-
-
-def style(fig, title, ytitle, height=320):
-    fig.update_layout(
-        title=dict(text=title, font=dict(size=15, color=INK)),
-        template="plotly_dark",
-        height=height,
-        margin=dict(l=8, r=8, t=44, b=8),
-        font=dict(family="Inter, system-ui, -apple-system, Segoe UI, sans-serif", color=INK2, size=13),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        legend=dict(orientation="h", x=0, y=1.12, font=dict(color=INK2)),
-        hoverlabel=dict(bgcolor="#1a1a19", font_color=INK, bordercolor="#383835"),
-        bargap=0.3,
-        barcornerradius=4,
-    )
-    fig.update_yaxes(title=ytitle, gridcolor=GRID, zeroline=False, linecolor=AXIS, tickfont_color=MUTED)
-    fig.update_xaxes(showgrid=False, linecolor=AXIS, tickfont_color=MUTED)
-    return fig
 
 
 def fit_panels(width, length, pw, pl, margin, gap=0.02):
@@ -1332,12 +1300,14 @@ with tab5:
     else:
         active = [a for a in arrays if a["kwp"] > 0]
         try:
-            with st.spinner(t("loading_pvgis")):
-                per_face = [pvgis(round(lat, 4), round(lon, 4), a["tilt"], a["azimuth"], loss) * a["kwp"]
-                            for a in active]
-                best = pvgis_best(round(lat, 4), round(lon, 4), loss)
+            with st.spinner(t("loading_production")):
+                avg = pv.average(lat, lon, active, loss)
+                hourly, sources = pv.hourly(lat, lon, active, loss)
         except ApiError as e:
             fail(e)
+        per_face, best = avg["per_face"], avg["best"]
+        if avg["source"] != "PVGIS" or set(sources.values()) == {"Open-Meteo"}:
+            st.warning(t("src_fallback"), icon=":material/cloud_off:")
         monthly = sum(per_face)
         annual = monthly.sum()
         panels = sum(a["panels"] for a in arrays)
@@ -1368,9 +1338,13 @@ with tab5:
                      column_config={t("col_pct"): st.column_config.NumberColumn(format="%d %%"),
                                     t("col_kwh"): st.column_config.NumberColumn(format="%d"),
                                     t("col_spec"): st.column_config.NumberColumn(format="%d")})
-        st.caption(t("eval_note", lim=" · ".join(f"{klass(k)} ≥ {lim:.0%}" for lim, k in RATING_STEPS)))
+        st.caption(t("eval_note", src=avg["source"], lim=" · ".join(f"{klass(k)} ≥ {lim:.0%}" for lim, k in RATING_STEPS)))
 
         fig = go.Figure(go.Bar(x=months(), y=monthly.values, marker_color=BLUE,
                                hovertemplate="%{x} : %{y:,.0f} kWh<extra></extra>"))
         st.plotly_chart(style(fig, t("c_monthly_avg"), t("y_month")), width="stretch")
-        st.caption(t("note_basic", loss=loss, wp=panel_wp, l=panel_l, w=panel_w))
+        note = "note_basic" if avg["source"] == "PVGIS" else "note_fallback"
+        st.caption(t(note, loss=loss, wp=panel_wp, l=panel_l, w=panel_w, a=pv.YEARS[0], b=pv.YEARS[1]))
+
+        real_year(hourly, sources)
+        source_help()

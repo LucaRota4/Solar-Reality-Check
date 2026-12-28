@@ -560,10 +560,10 @@ TEXT = {
         '{pct} della resa ottimale in questo luogo ({y} kWh/kWp a {tilt}°, {orient})',
         '{pct} of the best possible yield here ({y} kWh/kWp at {tilt}°, {orient})',
     ),
-    "eval_note": ("Évaluation : rendement de chaque pan (kWh par kWc, calculé par PVGIS selon son inclinaison et son orientation) comparé au meilleur cas possible à cet endroit (inclinaison et orientation optimales). {lim}, sinon faible. L'ombrage n'est pas pris en compte.",
-        'Bewertung: Ertrag jeder Fläche (kWh pro kWp, von PVGIS nach Neigung und Ausrichtung berechnet) im Vergleich zum bestmöglichen Fall an diesem Ort (optimale Neigung und Ausrichtung). {lim}, sonst gering. Verschattung ist nicht berücksichtigt.',
-        "Valutazione: resa di ogni falda (kWh per kWp, calcolata da PVGIS secondo inclinazione e orientamento) confrontata con il caso migliore possibile in questo luogo (inclinazione e orientamento ottimali). {lim}, altrimenti bassa. L'ombreggiamento non è considerato.",
-        'Rating: yield of each face (kWh per kWp, computed by PVGIS from its tilt and orientation) compared with the best possible case here (optimal tilt and orientation). {lim}, otherwise low. Shading is not taken into account.',
+    "eval_note": ("Évaluation : rendement de chaque pan (kWh par kWc, calculé par {src} selon son inclinaison et son orientation) comparé au meilleur cas possible à cet endroit (inclinaison et orientation optimales). {lim}, sinon faible. L'ombrage n'est pas pris en compte.",
+        'Bewertung: Ertrag jeder Fläche (kWh pro kWp, von {src} nach Neigung und Ausrichtung berechnet) im Vergleich zum bestmöglichen Fall an diesem Ort (optimale Neigung und Ausrichtung). {lim}, sonst gering. Verschattung ist nicht berücksichtigt.',
+        "Valutazione: resa di ogni falda (kWh per kWp, calcolata da {src} secondo inclinazione e orientamento) confrontata con il caso migliore possibile in questo luogo (inclinazione e orientamento ottimali). {lim}, altrimenti bassa. L'ombreggiamento non è considerato.",
+        'Rating: yield of each face (kWh per kWp, computed by {src} from its tilt and orientation) compared with the best possible case here (optimal tilt and orientation). {lim}, otherwise low. Shading is not taken into account.',
     ),
     "col_kwh": ('Production (kWh/an)',
         'Produktion (kWh/Jahr)',
@@ -598,10 +598,8 @@ TEXT = {
                   "Select at least one roof face to estimate the production."),
     # Production
     "production": ("Production estimée", "Geschätzte Produktion", "Produzione stimata", "Estimated production"),
-    "loading_pvgis": ("Calcul de la production (PVGIS)…", "Berechnung der Produktion (PVGIS)…",
-                      "Calcolo della produzione (PVGIS)…", "Computing production (PVGIS)…"),
-    "loading_meteo": ("Téléchargement de la météo heure par heure…", "Stündliche Wetterdaten werden geladen…",
-                      "Scaricamento dei dati meteo orari…", "Downloading hourly weather…"),
+    "loading_production": ("Calcul de la production heure par heure…", "Berechnung der Produktion Stunde für Stunde…",
+                           "Calcolo della produzione ora per ora…", "Computing production hour by hour…"),
     "m_annual": ("Production annuelle", "Jahresproduktion", "Produzione annua", "Yearly production"),
     "m_power": ("Puissance installée", "Installierte Leistung", "Potenza installata", "Installed power"),
     "m_specific": ("Rendement spécifique", "Spezifischer Ertrag", "Resa specifica", "Specific yield"),
@@ -645,19 +643,80 @@ TEXT = {
         "Assumptions: PVGIS average 2005-2023 (SARAH3 satellite, terrain shading included), system losses {loss} %, "
         "{wp} Wp panels ({l} × {w} m). Shading from trees and neighbouring buildings is not included.",
     ),
-    "note_advanced": (
-        "Hypothèses : météo horaire réelle Open-Meteo (réanalyse ERA5, maille d'environ 10 km), irradiation calculée "
-        "sur le plan de chaque pan, perte de 0,4 %/°C au-dessus de 25 °C, pertes système {loss} %. Modèle plus simple "
-        "que PVGIS : l'écart avec la moyenne PVGIS donne une idée de l'incertitude. Ombrage non compté.",
-        "Annahmen: effektives Stundenwetter von Open-Meteo (ERA5-Reanalyse, Raster von rund 10 km), Einstrahlung "
-        "auf die Ebene jeder Fläche berechnet, Verlust von 0,4 %/°C über 25 °C, Systemverluste {loss} %. Einfacheres "
-        "Modell als PVGIS: Die Abweichung zum PVGIS-Mittel zeigt die Unsicherheit. Verschattung nicht berücksichtigt.",
-        "Ipotesi: meteo oraria reale Open-Meteo (rianalisi ERA5, maglia di circa 10 km), irraggiamento calcolato sul "
-        "piano di ogni falda, perdita dello 0,4 %/°C sopra i 25 °C, perdite di sistema {loss} %. Modello più semplice "
-        "di PVGIS: lo scarto con la media PVGIS indica l'incertezza. Ombreggiamento non considerato.",
-        "Assumptions: actual hourly weather from Open-Meteo (ERA5 reanalysis, ~10 km grid), irradiation computed on "
-        "the plane of each face, 0.4 %/°C loss above 25 °C, system losses {loss} %. Simpler model than PVGIS: the gap "
-        "to the PVGIS average gives an idea of the uncertainty. Shading not included.",
+    "note_fallback": (
+        "Hypothèses : moyenne Open-Meteo {a}-{b} (modèles météo), perte de 0,4 %/°C au-dessus de 25 °C, pertes système "
+        "{loss} %, panneaux de {wp} Wc ({l} × {w} m). L'ombre des montagnes, des arbres et des bâtiments n'est pas comptée.",
+        "Annahmen: Open-Meteo-Mittel {a}-{b} (Wettermodelle), Verlust von 0,4 %/°C über 25 °C, Systemverluste "
+        "{loss} %, Module mit {wp} Wp ({l} × {w} m). Schatten von Bergen, Bäumen und Gebäuden ist nicht berücksichtigt.",
+        "Ipotesi: media Open-Meteo {a}-{b} (modelli meteo), perdita dello 0,4 %/°C sopra i 25 °C, perdite di sistema "
+        "{loss} %, pannelli da {wp} Wp ({l} × {w} m). L'ombra di montagne, alberi ed edifici non è considerata.",
+        "Assumptions: Open-Meteo average {a}-{b} (weather models), 0.4 %/°C loss above 25 °C, system losses {loss} %, "
+        "{wp} Wp panels ({l} × {w} m). Shading from mountains, trees and buildings is not included.",
+    ),
+    # Année réelle
+    "ry_title": ("Une année réelle, heure par heure", "Ein echtes Jahr, Stunde für Stunde",
+                 "Un anno reale, ora per ora", "A real year, hour by hour"),
+    "ry_intro": (
+        "La moyenne cache les jours gris. Choisissez une année : voici ce que ce toit aurait produit avec sa vraie météo.",
+        "Der Durchschnitt verbirgt die grauen Tage. Wählen Sie ein Jahr: So viel hätte dieses Dach beim tatsächlichen Wetter produziert.",
+        "La media nasconde i giorni grigi. Scegliete un anno: ecco quanto avrebbe prodotto questo tetto con il meteo reale.",
+        "The average hides the grey days. Pick a year: this is what this roof would have produced in its actual weather.",
+    ),
+    "ry_year": ("Année", "Jahr", "Anno", "Year"),
+    "ry_vs": ("vs moyenne {a}-{b}", "vs. Mittel {a}-{b}", "vs media {a}-{b}", "vs {a}-{b} average"),
+    "ry_source": ("Source de cette année", "Quelle für dieses Jahr", "Fonte per quest'anno", "Source for this year"),
+    "ry_month": ("Mois", "Monat", "Mese", "Month"),
+    "ry_day": ("Journée", "Tag", "Giornata", "Day"),
+    "day_sunny": ("La plus ensoleillée", "Der sonnigste", "La più soleggiata", "Sunniest"),
+    "day_typical": ("Ordinaire", "Gewöhnlich", "Ordinaria", "Ordinary"),
+    "day_grey": ("La plus grise", "Der trübste", "La più grigia", "Greyest"),
+    "day_date": ("Date précise", "Genaues Datum", "Data precisa", "Exact date"),
+    "c_heatmap": ("Chaque heure de {y}", "Jede Stunde des Jahres {y}", "Ogni ora del {y}", "Every hour of {y}"),
+    "ry_heat_note": (
+        "Une colonne par jour, une ligne par heure (heure suisse) : plus c'est clair, plus le toit produit.",
+        "Eine Spalte pro Tag, eine Zeile pro Stunde (Schweizer Zeit): je heller, desto mehr produziert das Dach.",
+        "Una colonna per giorno, una riga per ora (ora svizzera): più è chiaro, più il tetto produce.",
+        "One column per day, one row per hour (Swiss time): the lighter, the more the roof produces.",
+    ),
+    "ry_mixed": (
+        "Les années n'ont pas toutes la même source : une partie de l'écart entre PVGIS et Open-Meteo vient du calcul, pas de la météo.",
+        "Nicht alle Jahre haben dieselbe Quelle: Ein Teil des Unterschieds zwischen PVGIS und Open-Meteo kommt von der Berechnung, nicht vom Wetter.",
+        "Non tutti gli anni hanno la stessa fonte: parte dello scarto tra PVGIS e Open-Meteo viene dal calcolo, non dal meteo.",
+        "Not all years share the same source: part of the gap between PVGIS and Open-Meteo comes from the method, not the weather.",
+    ),
+    "src_fallback": (
+        "PVGIS est indisponible en ce moment : tout est calculé avec Open-Meteo, un peu moins précis. "
+        "L'application repassera sur PVGIS dès son retour.",
+        "PVGIS ist im Moment nicht verfügbar: Alles wird mit Open-Meteo berechnet, das etwas weniger genau ist. "
+        "Die Anwendung wechselt zurück, sobald PVGIS wieder da ist.",
+        "PVGIS non è disponibile al momento: tutto è calcolato con Open-Meteo, un po' meno preciso. "
+        "L'applicazione tornerà a PVGIS appena possibile.",
+        "PVGIS is unavailable right now: everything is computed with Open-Meteo, which is a little less accurate. "
+        "The app will switch back to PVGIS as soon as it returns.",
+    ),
+    "src_diff_title": ("PVGIS ou Open-Meteo : quelle différence ?", "PVGIS oder Open-Meteo: Was ist der Unterschied?",
+                       "PVGIS o Open-Meteo: qual è la differenza?", "PVGIS or Open-Meteo: what is the difference?"),
+    "src_diff": (
+        "- **PVGIS** (Commission européenne) part d'**images satellite** : on voit les nuages qui sont réellement passés. "
+        "Il est fait pour le solaire et compte l'ombre des montagnes, mais s'arrête à 2023.\n"
+        "- **Open-Meteo** part de **modèles météo** : la couverture nuageuse est reconstituée sur des mailles d'une dizaine de "
+        "kilomètres ou plus. Il va jusqu'à l'année dernière, mais ignore l'ombre des montagnes : il peut surestimer en vallée.\n\n"
+        "L'application prend PVGIS quand il est disponible, et Open-Meteo pour les années après 2023 ou en cas de panne.",
+        "- **PVGIS** (Europäische Kommission) beruht auf **Satellitenbildern**: Man sieht die Wolken, die wirklich da waren. "
+        "Es ist für Solaranlagen gemacht und berücksichtigt den Schatten der Berge, endet aber 2023.\n"
+        "- **Open-Meteo** beruht auf **Wettermodellen**: Die Bewölkung wird auf Rasterzellen von rund zehn Kilometern oder mehr "
+        "nachgebildet. Es reicht bis zum Vorjahr, ignoriert aber den Schatten der Berge und kann in Tälern zu hoch liegen.\n\n"
+        "Die Anwendung nimmt PVGIS, wenn es verfügbar ist, und Open-Meteo für die Jahre nach 2023 oder bei einem Ausfall.",
+        "- **PVGIS** (Commissione europea) parte da **immagini satellitari**: si vedono le nuvole realmente passate. "
+        "È fatto per il solare e considera l'ombra delle montagne, ma si ferma al 2023.\n"
+        "- **Open-Meteo** parte da **modelli meteo**: la nuvolosità è ricostruita su maglie di una decina di chilometri o più. "
+        "Arriva all'anno scorso, ma ignora l'ombra delle montagne: può sovrastimare in valle.\n\n"
+        "L'applicazione usa PVGIS quando è disponibile, e Open-Meteo per gli anni dopo il 2023 o in caso di guasto.",
+        "- **PVGIS** (European Commission) starts from **satellite images**: it sees the clouds that actually passed. "
+        "It is built for solar and includes mountain shading, but stops at 2023.\n"
+        "- **Open-Meteo** starts from **weather models**: cloud cover is reconstructed on cells of ten kilometres or more. "
+        "It goes up to last year but ignores mountain shading, so it can overestimate in valleys.\n\n"
+        "The app uses PVGIS when it is available, and Open-Meteo for years after 2023 or during an outage.",
     ),
     # Analyse complète (à venir)
     "an_title": ("Analyse complète", "Gesamtanalyse", "Analisi completa", "Full analysis"),
@@ -755,6 +814,10 @@ def t_fixed():
 
 def months() -> list[str]:
     return MONTHS[lang()]
+
+
+def day_label(d) -> str:
+    return f"{d.day} {months()[d.month - 1]}"
 
 
 def klass(k: int) -> str:

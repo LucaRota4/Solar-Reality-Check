@@ -5,12 +5,14 @@ téléchargées, elles ne changent pas, donc le cache n'expire pas.
 """
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import requests
 
 CACHE_DIR = Path(__file__).parent / "cache"
 TIMEOUT = 60
+_down: dict[str, tuple[float, str]] = {}  # source en panne -> (fin de la pause, détail)
 
 
 class ApiError(RuntimeError):
@@ -21,24 +23,42 @@ class ApiError(RuntimeError):
         self.source, self.detail = source, detail
 
 
-def get_json(url: str, params: dict | None = None, source: str = "API") -> dict | list:
+def get_json(url: str, params: dict | None = None, source: str = "API", cooldown: float = 0,
+             shrink=None) -> dict | list:
+    """cooldown : après une panne, durée (s) pendant laquelle on échoue tout de suite au lieu de réessayer.
+    shrink : réduit la réponse avant de la mettre en cache."""
     key = hashlib.sha1(json.dumps([url, sorted((params or {}).items())], default=str).encode()).hexdigest()
     path = CACHE_DIR / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
 
+    until, detail = _down.get(source, (0, ""))
+    if time.monotonic() < until:
+        raise ApiError(source, detail)
+
+    def outage(detail: str) -> ApiError:
+        if cooldown:
+            _down[source] = (time.monotonic() + cooldown, detail)
+        return ApiError(source, detail)
+
     try:
         r = requests.get(url, params=params, timeout=TIMEOUT)
     except requests.RequestException as e:
-        raise ApiError(source, type(e).__name__) from e
+        raise outage(type(e).__name__) from e
     if not r.ok:
         try:
             detail = r.json().get("message") or r.json().get("reason") or r.text[:200]
         except ValueError:
             detail = r.text[:200]
-        raise ApiError(source, f"{r.status_code} {detail}")
+        detail = f"{r.status_code} {detail}"
+        raise outage(detail) if r.status_code >= 500 else ApiError(source, detail)
+    try:
+        data = r.json()
+    except ValueError as e:  # page de maintenance servie avec un code 200 (vu sur PVGIS)
+        raise outage("maintenance") from e
 
-    data = r.json()
+    if shrink:
+        data = shrink(data)
     CACHE_DIR.mkdir(exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
     return data
