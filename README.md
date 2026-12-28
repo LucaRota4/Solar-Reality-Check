@@ -12,7 +12,7 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 
 - **Find the roof.** Type an address (suggestions appear while you type) or click the map. Roofs load around the view as you browse, from the Swiss solar cadastre (sonnendach.ch).
 - **Pick faces.** Click the roof faces to equip, from any building. Width, length, tilt, orientation and heights come from the cadastre and can all be corrected; the panel count adapts.
-- **Redraw what is wrong.** A cross roof or a missing face? Draw it yourself. Each corner is a draggable point with its own height, and tilt and orientation follow from the heights. Corners that land close to each other merge, new heights are inferred from the neighbouring roofs, and you can set the real length of every side or slide the whole face.
+- **Redraw what is wrong.** A cross roof or a missing face? Draw it yourself. Each corner is a draggable point with its own height, and tilt and orientation follow from the heights. Corners that land close to each other merge, new heights are inferred from the neighbouring roofs, and you can set the real length of every side or slide the whole face. The length of every side is written on the map, a 3D model shows the roof as you enter the heights, and a face whose corners do not lie on one plane is flagged. A detected face that is nearly right can be corrected instead of redrawn.
 - **Place the panels.** Faces are filled automatically inside their real outline (edge margin, panel size and power adjustable). Or switch a face to hand placement: drag panels around with snapping, add them and remove them, even over an obstacle.
 - **Account for obstacles.** Roof windows, chimneys or custom sizes. Automatic filling avoids them, and you can move, resize and delete them. Handles, numbers and measures only appear while you hover the face or obstacle they belong to.
 - **Rate the installation.** Each face and the whole installation get a rating (excellent, very good, good, medium, low) from the yield PVGIS computes for its tilt and orientation, compared with the best possible tilt and orientation at that location.
@@ -70,6 +70,7 @@ Downloaded data is cached on disk in `cache/` (ignored by git), so repeated runs
 app.py                  entry point: navigation, language, style
 views/estimate.py       the estimate page: map, faces, panels, obstacles, production
 geo.py                  geometry: roof faces, panel layout, snapping, planes from heights
+roof3d.py               3D model of the drawn faces
 pv.py                   PVGIS and Open-Meteo production, average and hour by hour
 views/analysis.py       the consumption page: household settings and results
 load.py                 household consumption, minute by minute

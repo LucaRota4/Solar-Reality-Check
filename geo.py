@@ -388,3 +388,56 @@ def panel_layout(face: dict, pw: float, pl: float, margin: float, gap: float = 0
     ds = snapped(shift[0], s_lo, s_hi, s_tg)
     dd = snapped(shift[1], d_lo, d_hi, d_tg)
     return [[to_lonlat(s, d) for s, d in r] for r in cells(ws, wd, ds, dd)], (ds, dd)
+
+
+def simplify(ring, tol: float = 0.15):
+    """Contour sans les sommets inutiles (à moins de tol mètres de la droite entre leurs voisins)."""
+    out = [list(p[:2]) for p in ring]
+    if len(out) > 1 and dist_m(*out[0], *out[-1]) < 0.01:  # contour fermé : le dernier point répète le premier
+        out.pop()
+    i = 0
+    while len(out) > 3 and i < len(out):
+        a, p, b = _local([out[i - 1], out[i], out[(i + 1) % len(out)]])
+        base = math.hypot(b[0] - a[0], b[1] - a[1])
+        off = abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / base if base > 1e-6 else 0
+        if off < tol:
+            out.pop(i)
+            i = max(i - 1, 0)
+        else:
+            i += 1
+    return out
+
+
+def side_lengths(ring, heights) -> list[float]:
+    """Longueur réelle (hauteurs comprises) de chaque côté : le côté i va du sommet i au suivant."""
+    n = len(ring)
+    return [math.hypot(dist_m(*ring[i][:2], *ring[(i + 1) % n][:2]), heights[(i + 1) % n] - heights[i]) for i in range(n)]
+
+
+def plane_error(ring, heights) -> float:
+    """Écart maximal (m) entre les hauteurs des sommets et le plan ajusté : 0 si le pan est bien plat."""
+    return max(abs(fit_plane_z(ring, heights, x, y) - z) for (x, y), z in zip(ring, heights))
+
+
+def triangles(points) -> list[tuple[int, int, int]]:
+    """Découpe un polygone simple [(x, y), ...], même non convexe, en triangles (indices des sommets)."""
+    idx = list(range(len(points)))
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])  # noqa: E731
+    if sum(points[i - 1][0] * points[i][1] - points[i][0] * points[i - 1][1] for i in idx) < 0:
+        idx.reverse()
+    out = []
+    while len(idx) > 3:
+        for k in range(len(idx)):
+            i, j, m = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            a, b, c = points[i], points[j], points[m]
+            if cross(a, b, c) <= 1e-12:
+                continue
+            if any(cross(a, b, points[q]) >= 0 and cross(b, c, points[q]) >= 0 and cross(c, a, points[q]) >= 0
+                   for q in idx if q not in (i, j, m)):
+                continue
+            out.append((i, j, m))
+            idx.pop(k)
+            break
+        else:  # contour croisé : on s'arrête plutôt que de boucler
+            return out
+    return out + [tuple(idx)]

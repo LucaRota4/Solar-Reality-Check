@@ -15,6 +15,7 @@ from search_box import address_box
 
 import geo
 import pv
+import roof3d
 from charts import BLUE, real_year, source_help, style
 from http_cache import ApiError
 from i18n import kwh, klass, lang, months, orientation, t, t_fixed
@@ -121,7 +122,8 @@ class HoverReveal(MacroElement):
     root.removeEventListener('mousemove', old.tt, true); clearTimeout(old.tts.timer);
   }
   var groups = {{ this.groups|tojson }};
-  var s = {cur: null, timer: null, busy: false, drawing: false};
+  // un tracé peut être en cours quand la couche est recréée : les poignées doivent rester cachées
+  var s = {cur: null, timer: null, busy: false, drawing: !!(old && old.s.drawing)};
   function show(g) {
     s.cur = g;
     root.querySelectorAll('.hv').forEach(function (el) { el.classList.toggle('hv-on', el.classList.contains('g-' + g)); });
@@ -184,6 +186,61 @@ class HoverReveal(MacroElement):
         self.groups = groups
 
 
+class DrawHelper(MacroElement):
+    """Mode dessin : gros boutons « Tracer un pan », consignes traduites, et effacement du tracé de l'outil une fois
+    que l'application l'a lu (sinon il faudrait recréer la carte à chaque pan)."""
+
+    _template = Template("""
+{% macro script(this, kwargs) %}
+(function () {
+  var map = {{ this._parent._parent.get_name() }}, x = {{ this.texts|tojson }}, root = map.getContainer();
+  var seen = {{ this.seen|tojson }};
+  map.__traces = (map.__traces || []).filter(function (tr) {
+    var c = tr.toGeoJSON().geometry.coordinates[0].slice(0, -1);
+    var known = seen.some(function (r) {
+      return r.length === c.length && r.every(function (q, i) {
+        return Math.abs(q[0] - c[i][0]) < 2e-6 && Math.abs(q[1] - c[i][1]) < 2e-6; });
+    });
+    if (!known) return true;  // l'application ne l'a pas encore lu : l'effacer maintenant ferait perdre le pan
+    map.eachLayer(function (g) { if (g.removeLayer && g.hasLayer && g.hasLayer(tr)) g.removeLayer(tr); });
+    map.removeLayer(tr);
+    return false;
+  });
+  if (map.__helper || !L.drawLocal) return;
+  map.__helper = true;
+  var h = L.drawLocal.draw.handlers;
+  h.polygon.tooltip.start = x.start; h.polygon.tooltip.cont = x.cont; h.polygon.tooltip.end = x.end;
+  h.rectangle.tooltip.start = x.rect; h.simpleshape.tooltip.end = x.release;
+  L.drawLocal.draw.toolbar.actions.text = x.cancel; L.drawLocal.draw.toolbar.undo.text = x.undo;
+  L.drawLocal.draw.toolbar.finish.text = x.finish;
+  map.on('draw:created', function (e) { map.__traces.push(e.layer); });
+  var c = L.control({position: 'topright'});
+  c.onAdd = function () {
+    var d = L.DomUtil.create('div');
+    [['polygon', x.face, '#a78bfa'], ['rectangle', x.rectangle, '#e8e9ec']].forEach(function (b) {
+      var el = L.DomUtil.create('button', '', d);
+      el.type = 'button'; el.textContent = b[1]; el.dataset.draw = b[0];
+      el.style.cssText = 'display:block;width:100%;margin:0 0 6px;padding:9px 14px;border:0;border-radius:7px;cursor:pointer;'
+        + 'font:600 13px Inter,system-ui,sans-serif;color:#14171c;box-shadow:0 1px 5px rgba(0,0,0,.6);background:' + b[2];
+      el.onclick = function () { var a = root.querySelector('.leaflet-draw-draw-' + b[0]); if (a) a.click(); };
+    });
+    L.DomEvent.disableClickPropagation(d);
+    return d;
+  };
+  c.addTo(map);
+})();
+{% endmacro %}
+""")
+
+    def __init__(self, seen):
+        """seen : contours déjà transformés en pans."""
+        super().__init__()
+        self._name = "DrawHelper"
+        self.seen = [list(map(list, ring)) for ring in sorted(seen)]
+        self.texts = {k: t(f"dh_{k}") for k in ("face", "rectangle", "start", "cont", "end", "rect", "release", "cancel",
+                                                "undo", "finish")}
+
+
 class Legend(MacroElement):
     """Légende en bas à gauche : couleur de l'aptitude du toit (cadastre solaire), pans équipés, obstacles."""
 
@@ -223,7 +280,7 @@ def base_map(center, zoom, legend=True, draw=False, bounds=None):
     Compass().add_to(fmap)
     if draw:  # polygones et rectangles seulement, sans les boutons d'édition ni de suppression
         Draw(draw_options={"polyline": False, "circle": False, "marker": False, "circlemarker": False,
-                           "polygon": {"shapeOptions": {"color": CUSTOM}}, "rectangle": {"shapeOptions": {"color": CUSTOM}}},
+                           "polygon": {"shapeOptions": {"color": CUSTOM}, "showLength": True, "metric": True}, "rectangle": {"shapeOptions": {"color": CUSTOM}}},
              edit_options={"edit": False, "remove": False}).add_to(fmap)
     if bounds:
         fmap.fit_bounds(bounds, padding=(30, 30))
@@ -667,9 +724,67 @@ def handle_delete_click(out) -> bool:
     return True
 
 
+def add_face(ring, source=None):
+    """Nouveau pan dessiné à partir d'un contour. source : pan du cadastre à corriger, repris tel quel."""
+    st.session_state.custom_n += 1
+    n = st.session_state.custom_n
+    # Pans du cadastre sous le tracé : le plus recouvert donne l'inclinaison et l'orientation de départ ;
+    # ceux déjà choisis sont remplacés par le pan dessiné (restaurés si on supprime celui-ci)
+    under = [(1.0, source)] if source else []
+    for f in [] if source else store.values():
+        if f.get("custom"):
+            continue
+        c_drawn, c_face = geo.coverage(ring, f["ring"]), geo.coverage(f["ring"], ring)
+        if c_drawn >= 0.2 or c_face >= 0.5:
+            under.append((c_drawn, f))
+    main = max(under, key=lambda u: u[0])[1] if under else None
+    tilt0, az0 = (main["tilt"], main["azimuth"]) if main else (30.0, 0.0)
+    sel = st.session_state.sel_faces
+    replaced = [f["id"] for _, f in under if f["id"] in sel]
+    for i in replaced:
+        sel.remove(i)
+    # Coins : un point existant à moins de SNAP_M est réutilisé (aimantation), sinon un nouveau point
+    pids = []
+    for x, y in ring:
+        pids.append(nearest_point(x, y, exclude=[p for p in pids if p is not None]))
+    # Hauteurs : le plan déduit du pan remplacé, recalé pour passer par les points partagés et par les toits
+    # voisins (un bas de toit qui s'arrête plus haut qu'un toit voisin descendant à 0 m n'est pas à 0 m)
+    z_def = geo.plane_heights(ring, tilt0, az0)
+    pts, diffs = st.session_state.points, []
+    for i, (x, y) in enumerate(ring):
+        zn = pts[pids[i]][2] if pids[i] is not None else neighbor_z(x, y, main=main)
+        if zn is not None:
+            diffs.append(zn - z_def[i])
+    shift = sum(diffs) / len(diffs) if diffs else 0.0
+    pids = [p if p is not None else new_point(x, y, z_def[i] + shift) for i, (p, (x, y)) in enumerate(zip(pids, ring))]
+    custom.append({"id": CUSTOM_ID0 + n, "building_id": -1, "ring": ring, "z": [0.0] * len(ring), "pids": pids,
+                   "tilt": tilt0, "azimuth": az0, "klasse": 0, "area": 0.0, "custom": True,
+                   "irradiation": main["irradiation"] if main else 0.0, "replaced": replaced,
+                   "name": f"{t('drawn_face')} {n}"})
+    st.session_state.active_face = CUSTOM_ID0 + n
+    sync_custom()
+    for ob in st.session_state.obstacles:  # les obstacles des pans remplacés suivent
+        if ob["face_id"] in replaced and geo.contains(ring, ob["lon"], ob["lat"]):
+            ob["face_id"] = CUSTOM_ID0 + n
+    st.session_state.z_ver += 1
+    if replaced and not source:
+        st.toast(t("drawn_replaced", n=len(replaced), tilt=f"{tilt0:.0f}"), icon=":material/draw:")
+
+
+def correct_selected():
+    """Les pans du cadastre choisis deviennent des pans dessinés : mêmes contours et hauteurs, mais modifiables."""
+    for f in [store[i] for i in list(st.session_state.sel_faces) if i in store]:
+        add_face(geo.simplify(f["ring"]), f)
+    st.session_state.tool_sel = "draw"
+
+
+def set_tool(name):
+    st.session_state.tool_sel = name
+
+
 def handle_drawings(out) -> bool:
-    """Polygones tracés avec l'outil de dessin -> nouveaux pans (une seule fois par tracé). La carte est
-    recréée ensuite (epoch) pour effacer le tracé de l'outil : le pan est redessiné par l'application."""
+    """Polygones tracés avec l'outil de dessin -> nouveaux pans (une seule fois par tracé). Le tracé de l'outil
+    est effacé par DrawHelper : la carte n'est pas recréée, elle ne clignote pas."""
     new = False
     for feat in (out or {}).get("all_drawings") or []:
         geom = feat.get("geometry", {})
@@ -682,49 +797,8 @@ def handle_drawings(out) -> bool:
         if len(ring) < 3 or sig in seen_drawings:
             continue
         seen_drawings.add(sig)
-        st.session_state.custom_n += 1
-        n = st.session_state.custom_n
-        # Pans du cadastre sous le tracé : le plus recouvert donne l'inclinaison et l'orientation de départ ;
-        # ceux déjà choisis sont remplacés par le pan dessiné (restaurés si on supprime celui-ci)
-        under = []
-        for f in store.values():
-            if f.get("custom"):
-                continue
-            c_drawn, c_face = geo.coverage(ring, f["ring"]), geo.coverage(f["ring"], ring)
-            if c_drawn >= 0.2 or c_face >= 0.5:
-                under.append((c_drawn, f))
-        main = max(under, key=lambda u: u[0])[1] if under else None
-        tilt0, az0 = (main["tilt"], main["azimuth"]) if main else (30.0, 0.0)
-        sel = st.session_state.sel_faces
-        replaced = [f["id"] for _, f in under if f["id"] in sel]
-        for i in replaced:
-            sel.remove(i)
-        # Coins : un point existant à moins de SNAP_M est réutilisé (aimantation), sinon un nouveau point
-        pids = []
-        for x, y in ring:
-            pids.append(nearest_point(x, y, exclude=[p for p in pids if p is not None]))
-        # Hauteurs : le plan déduit du pan remplacé, recalé pour passer par les points partagés et par les toits
-        # voisins (un bas de toit qui s'arrête plus haut qu'un toit voisin descendant à 0 m n'est pas à 0 m)
-        z_def = geo.plane_heights(ring, tilt0, az0)
-        pts, diffs = st.session_state.points, []
-        for i, (x, y) in enumerate(ring):
-            zn = pts[pids[i]][2] if pids[i] is not None else neighbor_z(x, y, main=main)
-            if zn is not None:
-                diffs.append(zn - z_def[i])
-        shift = sum(diffs) / len(diffs) if diffs else 0.0
-        pids = [p if p is not None else new_point(x, y, z_def[i] + shift) for i, (p, (x, y)) in enumerate(zip(pids, ring))]
-        custom.append({"id": CUSTOM_ID0 + n, "building_id": -1, "ring": ring, "z": [0.0] * len(ring), "pids": pids,
-                       "tilt": tilt0, "azimuth": az0, "klasse": 0, "area": 0.0, "custom": True,
-                       "irradiation": main["irradiation"] if main else 0.0, "replaced": replaced,
-                       "name": f"{t('drawn_face')} {n}"})
-        st.session_state.active_face = CUSTOM_ID0 + n
-        sync_custom()
-        if replaced:
-            st.toast(t("drawn_replaced", n=len(replaced), tilt=f"{tilt0:.0f}"), icon=":material/draw:")
+        add_face(ring)
         new = True
-    if new:
-        st.session_state.epoch += 1
-        st.session_state.z_ver += 1
     return new
 
 
@@ -792,6 +866,19 @@ with sb_tool:
     st.markdown(f"**{t('tool')}**")
     tool = st.radio(t("tool"), TOOLS, format_func=lambda k: tr(f"tool_{k}"), key="tool_sel",
                     label_visibility="collapsed", help=t("tool_help") + " " + t("draw_help"))
+with draw_slot:  # au-dessus de la carte : bien visible, le toit est souvent mal détecté
+    d1, d2, d3 = st.columns([1.3, 1.6, 1.3], vertical_alignment="center")
+    if tool == "draw":
+        d1.button(t("draw_done"), icon=":material/check:", type="primary", on_click=set_tool, args=("faces",), width="stretch")
+    else:
+        d1.button(t("draw_open"), icon=":material/draw:", on_click=set_tool, args=("draw",), width="stretch",
+                  help=t("draw_open_help"))
+    n_sel = len(st.session_state.sel_faces)
+    d2.button(t("draw_correct", n=n_sel), icon=":material/edit:", on_click=correct_selected, disabled=not n_sel,
+              width="stretch", help=t("draw_correct_help"))
+    lengths = d3.toggle(t("show_lengths"), True, key="show_lengths")
+    if tool == "draw":
+        st.info(t("draw_guide"), icon=":material/draw:")
 sync_custom()  # inclinaison et orientation déduites des hauteurs des coins
 
 try:
@@ -1128,6 +1215,43 @@ with sb_manual:
             n_txt = f" ({t('panels_count', n=count.get(fid, 0))})" if fid in st.session_state.manual else ""
             st.toggle(f"{f['label']} · {t('by_hand')}{n_txt}", key=f"man-{fid}", on_change=set_manual, args=(fid,))
 
+def model_panel():
+    """Maquette 3D des pans dessinés et tableau des hauteurs, sous la carte."""
+    pts = st.session_state.points
+    used = sorted({p for f in custom for p in f["pids"]})
+    st.markdown(f"#### {t('model_title')}")
+    left, right = st.columns([1.7, 1])
+    left.plotly_chart(roof3d.model(custom, pts), width="stretch", key="roof3d")
+    left.caption(t("model_note"))
+    with right:
+        st.markdown(f"**{t('heights_title')}**", help=t("corner_heights"))
+        table = pd.DataFrame({"point": used, "z": [pts[p][2] for p in used],
+                              "faces": [", ".join(f["name"] for f in custom if p in f["pids"]) for p in used]})
+        new = st.data_editor(table, hide_index=True, width="stretch", key=f"heights-{st.session_state.z_ver}", column_config={
+            "point": st.column_config.NumberColumn(t("corner"), disabled=True, width="small"),
+            "z": st.column_config.NumberColumn(t("col_height"), min_value=-50, max_value=200, step=0.1, format="%.2f", width=110),
+            "faces": st.column_config.TextColumn(t("faces"), disabled=True)})
+        moved = {int(p): float(z) for p, z, old in zip(new["point"], new["z"], table["z"]) if pd.notna(z) and z != old}
+        with (st.popover(t("same_height"), icon=":material/align_vertical_top:", width="stretch"),
+              st.form("same_height", clear_on_submit=True, border=False)):  # rien n'est recalculé avant « Appliquer »
+            chosen = st.multiselect(t("same_points"), used)
+            z_all = st.number_input(t("col_height"), -50.0, 200.0, 6.0, 0.1)
+            if st.form_submit_button(t("same_apply"), type="primary"):
+                moved |= {p: z_all for p in chosen}
+        if moved:
+            for p, z in moved.items():
+                pts[p][2] = z
+            st.session_state.z_ver += 1
+            sync_custom()
+            st.rerun()
+        for f in custom:
+            st.markdown(f"**{f['name']}** · {f['tilt']:.0f}° · {orientation(f['azimuth']) if f['tilt'] >= 1 else t('flat')} · {f['area']:.0f} m²")
+            err = geo.plane_error(f["ring"], f["z"])
+            if err > 0.2:  # en dessous : imprécision normale d'un tracé ou d'une mesure
+                st.warning(t("not_flat", name=f["name"], pts=", ".join(map(str, f["pids"])), err=f"{err:.2f}"),
+                           icon=":material/warning:")
+
+
 # ---- Carte : vue aérienne swisstopo --------------------------------------------------------------
 with map_slot:
     show = st.session_state.show_panels
@@ -1171,8 +1295,23 @@ with map_slot:
             [(y, x) for x, y in f["ring"]],
             color=CUSTOM if is_custom else "#9cc3f5" if f["id"] in equipped else "#ffffff",
             weight=2 if f["id"] in equipped else 1.1, fill=True, fill_color=fill,
-            fill_opacity=0.3 if f["id"] in equipped else 0.55, tooltip=tip, interactive=tool != "draw",
+            # pendant le dessin, le cadastre s'efface pour laisser voir le vrai toit
+            fill_opacity=0.3 if f["id"] in equipped or (is_custom and tool == "draw") else 0.0 if tool == "draw" else 0.55,
+            dash_array="4 5" if tool == "draw" and not is_custom else None, tooltip=tip, interactive=tool != "draw",
         ).add_to(dyn)
+    labelled = set()  # côtés déjà mesurés : une arête commune à deux pans n'est écrite qu'une fois
+    for f in (f for f in bfaces if lengths):  # longueur de chaque côté, toujours visible
+        ring = f["ring"] if f.get("custom") else geo.simplify(f["ring"])
+        zs = f["z"] if f.get("custom") else geo.plane_heights(ring, f["tilt"], f["azimuth"])
+        for i, size in enumerate(geo.side_lengths(ring, zs)):
+            (x1, y1), (x2, y2) = ring[i][:2], ring[(i + 1) % len(ring)][:2]
+            mid = ((y1 + y2) / 2, (x1 + x2) / 2)
+            if size < 0.8 or any(geo.dist_m(mid[1], mid[0], q[1], q[0]) < 0.4 for q in labelled):
+                continue
+            labelled.add(mid)
+            folium.Marker(mid, interactive=False, icon=folium.DivIcon(icon_size=(60, 16), icon_anchor=(30, 8), class_name="len", html=(
+                '<div style="text-align:center"><span style="background:rgba(20,23,28,.78);color:#fff;border-radius:4px;'
+                f'padding:1px 5px;font:600 11px Inter,sans-serif;white-space:nowrap">{size:.1f} m</span></div>'))).add_to(dyn)
     hover = {}  # groupe -> contour [[lat, lng], ...] : les marqueurs du groupe n'apparaissent qu'au survol de ce contour
     if tool == "draw":  # pans dessinés : points numérotés (hauteur modifiable), poignée, longueur des côtés
         used_pts = {p for f in custom for p in f["pids"]}
@@ -1181,8 +1320,12 @@ with map_slot:
         for pid in sorted(used_pts):
             x, y, z = st.session_state.points[pid]
             groups = " ".join(f"g-{f['id']}" for f in custom if pid in f["pids"])
+            folium.Marker([y, x], interactive=False, icon=folium.DivIcon(  # numéro toujours visible, comme sur la maquette
+                icon_size=(16, 16), icon_anchor=(8, 8), class_name="num", html=(
+                    f'<div style="width:16px;height:16px;border-radius:50%;background:{CUSTOM};color:#14171c;'
+                    f'font:700 10px/16px Inter,sans-serif;text-align:center">{pid}</div>'))).add_to(dyn)
             folium.Marker(
-                [y, x], draggable=True,
+                [y, x], draggable=True, z_index_offset=1000,
                 tooltip=(f"{t('corner')} {pid} · {z:.2f} m ({t('drag_hint')})"
                          f'<span style="display:none">@c:{pid}:0</span>'),
                 icon=folium.DivIcon(icon_size=(96, 22), icon_anchor=(11, 11), class_name=f"hv {groups}", html=(
@@ -1190,8 +1333,8 @@ with map_slot:
                     f'<div style="flex:none;width:20px;height:20px;border-radius:50%;background:{CUSTOM};color:#14171c;'
                     f'font:700 11px/20px Inter,sans-serif;text-align:center;border:1.5px solid #fff;cursor:grab">{pid}</div>'
                     f'<input type="number" step="0.1" value="{z:.2f}" data-pid="{pid}" title="{t("col_height")}" '
-                    'style="width:62px;height:20px;box-sizing:border-box;padding:0 3px;border-radius:4px;'
-                    'border:1px solid #fff;background:rgba(20,23,28,.9);color:#f0efec;font:600 11px Inter,sans-serif">'
+                    'style="width:50px;height:20px;box-sizing:border-box;padding:0 3px;border-radius:4px;'
+                    'border:1.5px solid #a78bfa;background:rgba(20,23,28,.9);color:#f0efec;font:600 11px Inter,sans-serif">'
                     '</div>')),
             ).add_to(dyn)
         for f in custom:
@@ -1218,12 +1361,12 @@ with map_slot:
                 (x1, y1, _), (x2, y2, _) = st.session_state.points[p], st.session_state.points[q]
                 folium.Marker(
                     [(y1 + y2) / 2, (x1 + x2) / 2],
-                    tooltip=folium.Tooltip("", className="tt-void"),
+                    tooltip=folium.Tooltip("", className="tt-void"), z_index_offset=900,
                     icon=folium.DivIcon(icon_size=(84, 20), icon_anchor=(42, 10), class_name=f"hv g-{f['id']}", html=(
                         f'<input type="number" step="0.05" min="0.2" value="{side_length(p, q):.2f}" '
                         f'data-side="{f["id"]}:{i}" title="{t("side_len")}" '
                         'style="width:70px;height:18px;box-sizing:border-box;padding:0 3px;border-radius:4px;'
-                        'border:1px solid #fff;background:rgba(20,23,28,.9);color:#f0efec;font:600 11px Inter,sans-serif">'
+                        'border:1px solid #fff;background:#14171c;color:#f0efec;font:600 11px Inter,sans-serif">'
                         '<span style="font:600 11px Inter,sans-serif;color:#fff;text-shadow:0 0 3px #000"> m</span>')),
                 ).add_to(dyn)
     for fid, lst in (st.session_state.manual.items() if show and tool == "panels" else []):  # poignées des panneaux
@@ -1262,6 +1405,8 @@ with map_slot:
                 'box-shadow:0 0 3px rgba(0,0,0,.7)">✕</div>')),
         ).add_to(dyn)
     dyn.add_child(DragEnd())  # en dernier : les marqueurs doivent déjà exister
+    if tool == "draw":
+        dyn.add_child(DrawHelper(seen_drawings))
     dyn.add_child(HoverReveal(hover))  # cache les poignées, numéros et mesures tant qu'on ne survole pas le pan
     out = st_folium(fmap, feature_group_to_add=dyn, height=MAP_HEIGHT, use_container_width=True,
                     returned_objects=["last_clicked", "all_drawings", "center", "zoom", "bounds", "last_object_clicked",
@@ -1270,6 +1415,8 @@ with map_slot:
     if out and out.get("center") and out.get("zoom"):  # vue actuelle, pour recréer la carte au même endroit
         st.session_state.live_view = {"center": [out["center"]["lat"], out["center"]["lng"]], "zoom": out["zoom"]}
     st.caption(t("map_note"))
+    if custom:
+        model_panel()
     changed = handle_drawings(out) or handle_drag(out) or handle_panel_click(out, tool) or handle_delete_click(out)         or handle_click(out, tool)
     if out and valid_bounds(out.get("bounds")):  # les toits se chargent autour de la vue, sans cliquer
         st.session_state.live_bounds = out["bounds"]
