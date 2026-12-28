@@ -11,6 +11,8 @@ st.markdown(
     f"- [sonnendach.ch](https://www.uvek-gis.admin.ch/BFE/sonnendach/) · {t('src_cadastre')}\n"
     f"- [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) · {t('src_pvgis')}\n"
     f"- [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api) · {t('src_meteo')}\n"
+    f"- [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) · {t('src_station')}\n"
+    f"- [ElCom](https://www.elcom.admin.ch/) · {t('src_elcom')}\n"
     "- [SWISSIMAGE](https://www.swisstopo.admin.ch/) · © swisstopo"
 )
 

@@ -11,6 +11,11 @@ st.set_page_config(page_title="Solar Reality Check", page_icon=":material/solar_
 if "lang" not in st.session_state:
     st.session_state.lang = "fr"
 
+# Streamlit oublie les widgets des pages non affichées : on garde les réglages du foyer (page Consommation)
+for k in list(st.session_state):
+    if k.startswith("hm_"):
+        st.session_state[k] = st.session_state[k]
+
 st.markdown(
     """
 <style>
@@ -55,6 +60,6 @@ GITHUB_LOGO = (
 st.markdown(
     f'<div class="credits"><span>{t("built_by")}</span>'
     f'<a href="https://github.com/LucaRota4" target="_blank" rel="noopener">{GITHUB_LOGO}<span>LucaRota4</span></a>'
-    "<span>· sonnendach.ch · PVGIS · Open-Meteo</span></div>",
+    "<span>· sonnendach.ch · PVGIS · Open-Meteo · MeteoSwiss</span></div>",
     unsafe_allow_html=True,
 )

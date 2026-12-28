@@ -10,6 +10,7 @@ INK, INK2, MUTED, GRID, AXIS = "#f0efec", "#c3c2b7", "#898781", "#2c2c2a", "#383
 BLUE, ORANGE = "#3987e5", "#d95926"
 SOURCE_COLORS = {"PVGIS": BLUE, "Open-Meteo": ORANGE}
 # Une seule teinte, du fond de page (rien) au plus clair (beaucoup)
+OWN, SOLD, BOUGHT = "#00a888", "#e76624", "#338ced"  # sur place, vendu, acheté : mêmes couleurs partout
 HEAT = ["#14171c", "#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"]
 
 
@@ -34,23 +35,49 @@ def style(fig, title, ytitle, height=320):
 
 def year_heatmap(s: pd.Series, year: int) -> go.Figure:
     """Une colonne par jour, une ligne par heure."""
-    grid = s.groupby([s.index.hour, s.index.date]).mean().unstack()  # moyenne : l'heure doublée en octobre
+    return _heatmap(s, year, t("c_heatmap", y=year), colorscale=HEAT, zmin=0)
+
+
+def net_heatmap(s: pd.Series, year: int) -> go.Figure:
+    """Même carte pour production - consommation : ce qu'on vend d'un côté, ce qu'on achète de l'autre."""
+    top = float(s.abs().quantile(0.995)) or 1
+    return _heatmap(s, year, t("c_net", y=year), colorscale=[[0, BOUGHT], [0.5, "#383838"], [1, SOLD]], zmin=-top, zmax=top)
+
+
+def _heatmap(s: pd.Series, year: int, title: str, **scale) -> go.Figure:
+    grid = s.groupby([s.index.hour, s.index.date]).mean().unstack().ffill()  # moyenne : heure doublée en octobre ; ffill : heure absente en mars
     days = list(grid.columns)
     labels = [[day_label(d) for d in days]] * len(grid)
     fig = go.Figure(go.Heatmap(
-        x=days, y=grid.index, z=grid.values, customdata=labels, colorscale=HEAT, zmin=0,
+        x=days, y=grid.index, z=grid.values, customdata=labels, **scale,
         hovertemplate="%{customdata}, %{y} h : <b>%{z:.1f} kWh</b><extra></extra>",
         colorbar=dict(title="kWh/h", thickness=10, outlinewidth=0, tickfont_color=MUTED)))
-    style(fig, t("c_heatmap", y=year), None, 360)
+    style(fig, title, None, 360)
     fig.update_yaxes(tickvals=[0, 6, 12, 18], ticktext=["0 h", "6 h", "12 h", "18 h"], showgrid=False,
                      autorange="reversed")
     fig.update_xaxes(tickvals=[pd.Timestamp(year, m, 15) for m in range(1, 13)], ticktext=months())
     return fig
 
 
+def pick_day(s: pd.Series, year: int, key: str):
+    """Choix d'une journée : la plus ensoleillée, la médiane ou la plus grise du mois, ou une date précise."""
+    tr = t_fixed()
+    d1, d2 = st.columns([1, 2])
+    month = d1.selectbox(t("ry_month"), range(1, 13), index=5, format_func=lambda m, names=months(): names[m - 1],
+                         key=f"{key}_month")
+    kind = d2.segmented_control(t("ry_day"), ["day_sunny", "day_typical", "day_grey", "day_date"], format_func=tr,
+                                default="day_typical", key=f"{key}_day") or "day_typical"
+    in_month = s[s.index.month == month]
+    daily = in_month.groupby(in_month.index.date).sum().sort_values()
+    if kind == "day_date":
+        first, last = min(daily.index), max(daily.index)
+        return d2.date_input(t("day_date"), first, min_value=first, max_value=last, format="DD.MM.YYYY",
+                             key=f"{key}_date-{year}-{month}")
+    return daily.index[{"day_grey": 0, "day_typical": len(daily) // 2, "day_sunny": -1}[kind]]
+
+
 def real_year(hourly: pd.Series, sources: dict[int, str]):
     """Section « année réelle » : l'utilisateur choisit l'année, puis une journée de cette année."""
-    tr = t_fixed()
     years = sorted(sources, reverse=True)
     st.subheader(t("ry_title"))
     st.markdown(t("ry_intro"))
@@ -66,20 +93,7 @@ def real_year(hourly: pd.Series, sources: dict[int, str]):
     st.plotly_chart(year_heatmap(s, year), width="stretch")
     st.caption(t("ry_heat_note"))
 
-    # Une journée : la plus ensoleillée, la médiane ou la plus grise du mois, ou une date précise
-    d1, d2 = st.columns([1, 2])
-    month = d1.selectbox(t("ry_month"), range(1, 13), index=5, format_func=lambda m, names=months(): names[m - 1],
-                         key="real_month")
-    kind = d2.segmented_control(t("ry_day"), ["day_sunny", "day_typical", "day_grey", "day_date"], format_func=tr,
-                                default="day_typical", key="real_day") or "day_typical"
-    in_month = s[s.index.month == month]
-    daily = in_month.groupby(in_month.index.date).sum().sort_values()
-    if kind == "day_date":
-        first, last = min(daily.index), max(daily.index)
-        day = d2.date_input(t("day_date"), first, min_value=first, max_value=last, format="DD.MM.YYYY",
-                            key=f"real_date-{year}-{month}")
-    else:
-        day = daily.index[{"day_grey": 0, "day_typical": len(daily) // 2, "day_sunny": -1}[kind]]
+    day = pick_day(s, year, "real")
     one = s[s.index.date == day]
     fig = go.Figure(go.Bar(x=one.index.hour, y=one.values, marker_color=BLUE,
                            hovertemplate="%{x} h : %{y:.2f} kWh<extra></extra>"))

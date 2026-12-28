@@ -134,3 +134,13 @@ def hourly(lat: float, lon: float, arrays: list[dict], loss: float) -> tuple[pd.
     parts.append(_hourly_sum(_open_meteo_hourly, lat, lon, arrays, loss, first, end))
     sources |= {y: "Open-Meteo" for y in range(first, end + 1)}
     return pd.concat(parts), sources
+
+
+@lru_cache(maxsize=16)
+def temperature(lat: float, lon: float, year: int) -> pd.Series:
+    """Température extérieure horaire (°C) d'une année suisse."""
+    h = get_json(OPEN_METEO, {"latitude": round(lat, 4), "longitude": round(lon, 4), "start_date": f"{year - 1}-12-31",
+                              "end_date": f"{year}-12-31", "hourly": "temperature_2m", "timezone": "GMT"},
+                 source="Open-Meteo")["hourly"]
+    s = pd.Series(h["temperature_2m"], index=pd.to_datetime(h["time"], utc=True), dtype=float).tz_convert(TZ)
+    return s[s.index.year == year].interpolate(limit_direction="both")

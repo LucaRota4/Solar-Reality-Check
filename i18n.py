@@ -12,7 +12,7 @@ TEXT = {
     # Navigation et pied de page
     "brand": ("Solar Reality Check", "Solar Reality Check", "Solar Reality Check", "Solar Reality Check"),
     "nav_estimate": ("Estimation solaire", "Solarschätzung", "Stima solare", "Solar estimate"),
-    "nav_analysis": ("Analyse complète", "Gesamtanalyse", "Analisi completa", "Full analysis"),
+    "nav_analysis": ("Consommation", "Verbrauch", "Consumo", "Consumption"),
     "nav_data": ("Données & méthode", "Daten & Methode", "Dati e metodo", "Data & method"),
     "built_by": ("Réalisé par", "Entwickelt von", "Realizzato da", "Built by"),
     "language": ("Langue", "Sprache", "Lingua", "Language"),
@@ -719,21 +719,7 @@ TEXT = {
         "The app uses PVGIS when it is available, and Open-Meteo for years after 2023 or during an outage.",
     ),
     # Analyse complète (à venir)
-    "an_title": ("Analyse complète", "Gesamtanalyse", "Analisi completa", "Full analysis"),
-    "an_soon": (
-        "Bientôt : ce que vaut réellement votre production. Prix du marché heure par heure, kWh vendus à prix bas "
-        "ou négatif, manque à gagner, rétribution actuelle et dès 2027, écrêtage et batterie.",
-        "Demnächst: Was Ihre Produktion wirklich wert ist. Marktpreise Stunde für Stunde, zu tiefen oder negativen "
-        "Preisen verkaufte kWh, Mindererlös, heutige Vergütung und ab 2027, Abregelung und Batterie.",
-        "Prossimamente: quanto vale davvero la vostra produzione. Prezzi di mercato ora per ora, kWh venduti a prezzi "
-        "bassi o negativi, mancato guadagno, rimunerazione attuale e dal 2027, limitazione e batteria.",
-        "Coming soon: what your production is really worth. Hourly market prices, kWh sold at low or negative prices, "
-        "lost revenue, current and 2027 feed-in rules, curtailment and battery.",
-    ),
-    "an_system": ("Installation retenue : {kwp:.1f} kWc, environ {kwh} kWh par an.",
-                  "Gewählte Anlage: {kwp:.1f} kWp, rund {kwh} kWh pro Jahr.",
-                  "Impianto scelto: {kwp:.1f} kWp, circa {kwh} kWh all'anno.",
-                  "Selected system: {kwp:.1f} kWp, about {kwh} kWh per year."),
+    "an_title": ("Que faites-vous de votre production ?", "Was machen Sie mit Ihrer Produktion?", "Che cosa fate della vostra produzione?", "What happens to your production?"),
     "an_no_system": ("Commencez par l'estimation solaire pour définir votre installation.",
                      "Beginnen Sie mit der Solarschätzung, um Ihre Anlage festzulegen.",
                      "Iniziate dalla stima solare per definire il vostro impianto.",
@@ -769,6 +755,529 @@ TEXT = {
         "Ogni falda scelta è riempita di pannelli entro il suo contorno reale nel catasto solare (margine regolabile, 10 cm di distanza attorno agli ostacoli) oppure completata a mano. Larghezza, lunghezza, inclinazione, orientamento e altezze di una falda si possono correggere e le falde rilevate male si possono ridisegnare. La produzione proviene da PVGIS (media 2005-2023, perdite di sistema regolabili, 14 % per impostazione predefinita), calcolata per 1 kWp per falda e moltiplicata per la potenza installata. Limiti: nessun ombreggiamento (alberi, edifici vicini), ostacoli del tetto non rilevati automaticamente, ancora nessun prezzo dell'elettricità. Stima indicativa, non sostituisce lo studio di un installatore.",
         "Each picked face is filled with panels inside its real outline from the solar cadastre (adjustable edge margin, 10 cm clearance around obstacles), or laid out by hand. A face's width, length, tilt, orientation and heights can be corrected, and badly detected faces redrawn. Production comes from PVGIS (2005-2023 average, adjustable system losses, 14 % by default), computed for 1 kWp per face then multiplied by the installed power. Limits: no shading (trees, neighbouring buildings), roof obstacles are not detected automatically, no electricity prices yet. Indicative estimate; it does not replace an installer's study.",
     ),
+    # Consommation du foyer
+    "an_lead": (
+        "Décrivez votre foyer : tout a une valeur par défaut, et tout se modifie. Vous verrez ce que vous consommez vous-même, ce que vous devez vendre et ce que vous achetez encore.",
+        "Beschreiben Sie Ihren Haushalt: Alles hat einen Standardwert und alles lässt sich ändern. Sie sehen, was Sie selbst verbrauchen, was Sie verkaufen müssen und was Sie weiterhin kaufen.",
+        "Descrivete la vostra economia domestica: tutto ha un valore predefinito e tutto si può modificare. Vedrete quanto consumate voi stessi, quanto dovete vendere e quanto comprate ancora.",
+        "Describe your household: everything has a default, and everything can be changed. You will see what you use yourself, what you have to sell and what you still buy.",
+    ),
+    "hm_tab_home": (
+        "Logement et présence",
+        "Wohnung und Anwesenheit",
+        "Abitazione e presenza",
+        "Home and presence",
+    ),
+    "hm_tab_dev": (
+        "Appareils",
+        "Geräte",
+        "Apparecchi",
+        "Appliances",
+    ),
+    "hm_tab_big": (
+        "Chauffe-eau, voiture, chauffage",
+        "Boiler, Auto, Heizung",
+        "Boiler, auto, riscaldamento",
+        "Water heater, car, heating",
+    ),
+    "hm_dwelling": (
+        "Logement",
+        "Wohnung",
+        "Abitazione",
+        "Home",
+    ),
+    "hm_dwelling_help": (
+        "Ménages types de l'ElCom. Ce choix remplit seulement la consommation, le chauffe-eau et la pompe à chaleur : corrigez-les ensuite librement.",
+        "Typische Haushalte der ElCom. Diese Wahl füllt nur Verbrauch, Boiler und Wärmepumpe aus: Danach können Sie alles frei anpassen.",
+        "Economie domestiche tipo della ElCom. Questa scelta compila solo consumo, boiler e pompa di calore: poi potete correggere liberamente.",
+        "Typical ElCom households. This choice only fills in consumption, water heater and heat pump: correct them freely afterwards.",
+    ),
+    "dw_h1": (
+        "2 pièces",
+        "2-Zimmer-Wohnung",
+        "2 locali",
+        "2-room flat",
+    ),
+    "dw_h2": (
+        "4 pièces",
+        "4-Zimmer-Wohnung",
+        "4 locali",
+        "4-room flat",
+    ),
+    "dw_h4": (
+        "5 pièces avec sèche-linge",
+        "5-Zimmer-Wohnung mit Tumbler",
+        "5 locali con asciugatrice",
+        "5-room flat with dryer",
+    ),
+    "dw_h5": (
+        "Maison avec chauffe-eau électrique",
+        "Einfamilienhaus mit Elektroboiler",
+        "Casa con boiler elettrico",
+        "House with electric water heater",
+    ),
+    "dw_h7": (
+        "Maison avec chauffe-eau et pompe à chaleur",
+        "Einfamilienhaus mit Boiler und Wärmepumpe",
+        "Casa con boiler e pompa di calore",
+        "House with water heater and heat pump",
+    ),
+    "hm_annual": (
+        "Consommation (kWh/an)",
+        "Verbrauch (kWh/Jahr)",
+        "Consumo (kWh/anno)",
+        "Consumption (kWh/yr)",
+    ),
+    "hm_annual_help": (
+        "Le total de votre facture d'électricité, si vous l'avez. Les appareils en sont déduits, rien n'est compté deux fois.",
+        "Das Total Ihrer Stromrechnung, falls vorhanden. Die Geräte werden davon abgezogen, nichts wird doppelt gezählt.",
+        "Il totale della vostra bolletta, se l'avete. Gli apparecchi vengono dedotti, nulla è contato due volte.",
+        "The total on your electricity bill, if you have it. Appliances are deducted from it, so nothing is counted twice.",
+    ),
+    "hm_wake": (
+        "Lever",
+        "Aufstehen",
+        "Sveglia",
+        "Wake up",
+    ),
+    "hm_sleep": (
+        "Coucher",
+        "Schlafen",
+        "A letto",
+        "Bedtime",
+    ),
+    "hm_presence": (
+        "Qui est à la maison, et quand ?",
+        "Wann ist jemand zu Hause?",
+        "Quando c'è qualcuno a casa?",
+        "When is someone home?",
+    ),
+    "pr_work": (
+        "Au travail en semaine",
+        "Unter der Woche bei der Arbeit",
+        "Al lavoro in settimana",
+        "At work on weekdays",
+    ),
+    "pr_remote": (
+        "2 jours de télétravail",
+        "2 Tage Homeoffice",
+        "2 giorni di telelavoro",
+        "2 days working from home",
+    ),
+    "pr_home": (
+        "Toujours quelqu'un",
+        "Immer jemand da",
+        "Sempre qualcuno",
+        "Always someone home",
+    ),
+    "pr_day": (
+        "Jour",
+        "Tag",
+        "Giorno",
+        "Day",
+    ),
+    "pr_away": (
+        "Personne en journée",
+        "Tagsüber niemand da",
+        "Nessuno di giorno",
+        "Nobody during the day",
+    ),
+    "pr_leave": (
+        "Départ",
+        "Weggehen",
+        "Partenza",
+        "Leave",
+    ),
+    "pr_back": (
+        "Retour",
+        "Rückkehr",
+        "Rientro",
+        "Back",
+    ),
+    "dev_help": (
+        "Modifiez les cases, ajoutez une ligne en bas du tableau ou supprimez-en une. Ce que ces appareils n'expliquent pas (frigo, veille, lumière, écrans) est réparti sur la journée selon votre présence.",
+        "Ändern Sie die Felder, fügen Sie unten eine Zeile hinzu oder löschen Sie eine. Was diese Geräte nicht erklären (Kühlschrank, Standby, Licht, Bildschirme), wird je nach Anwesenheit über den Tag verteilt.",
+        "Modificate le caselle, aggiungete una riga in fondo alla tabella o eliminatene una. Ciò che questi apparecchi non spiegano (frigo, standby, luce, schermi) è distribuito sulla giornata secondo la vostra presenza.",
+        "Edit the cells, add a row at the bottom or delete one. Whatever these appliances do not explain (fridge, standby, lights, screens) is spread over the day according to your presence.",
+    ),
+    "dev_on": (
+        "Actif",
+        "Aktiv",
+        "Attivo",
+        "On",
+    ),
+    "dev_name": (
+        "Appareil",
+        "Gerät",
+        "Apparecchio",
+        "Appliance",
+    ),
+    "dev_new": (
+        "Nouvel appareil",
+        "Neues Gerät",
+        "Nuovo apparecchio",
+        "New appliance",
+    ),
+    "dev_kwh": (
+        "kWh par cycle",
+        "kWh pro Durchgang",
+        "kWh per ciclo",
+        "kWh per cycle",
+    ),
+    "dev_minutes": (
+        "Durée (min)",
+        "Dauer (Min.)",
+        "Durata (min)",
+        "Duration (min)",
+    ),
+    "dev_every": (
+        "Tous les … jours",
+        "Alle … Tage",
+        "Ogni … giorni",
+        "Every … days",
+    ),
+    "dev_times": (
+        "Heure(s) de départ",
+        "Startzeit(en)",
+        "Ora/e di avvio",
+        "Start time(s)",
+    ),
+    "dev_times_help": (
+        "Plusieurs heures possibles : 7:00, 16:30",
+        "Mehrere Zeiten möglich: 7:00, 16:30",
+        "Più orari possibili: 7:00, 16:30",
+        "Several times allowed: 7:00, 16:30",
+    ),
+    "dev_home": (
+        "Seulement si présent",
+        "Nur wenn jemand da ist",
+        "Solo se presenti",
+        "Only if home",
+    ),
+    "dev_home_help": (
+        "Coché : l'appareil ne tourne pas quand la maison est vide (cuisson, bouilloire). Décoché : départ différé possible.",
+        "Aktiviert: Das Gerät läuft nicht, wenn niemand da ist (Kochen, Wasserkocher). Deaktiviert: Startvorwahl möglich.",
+        "Attivo: l'apparecchio non funziona quando la casa è vuota (cucina, bollitore). Disattivo: avvio ritardato possibile.",
+        "Ticked: the appliance does not run when the house is empty (cooking, kettle). Unticked: delayed start possible.",
+    ),
+    "dev_shape": (
+        "Déroulement",
+        "Ablauf",
+        "Andamento",
+        "Pattern",
+    ),
+    "dev_shape_help": (
+        "Comment la puissance varie pendant le cycle. Une machine à laver tire presque tout pendant la chauffe.",
+        "Wie sich die Leistung während des Durchgangs verändert. Eine Waschmaschine braucht fast alles beim Aufheizen.",
+        "Come varia la potenza durante il ciclo. Una lavatrice consuma quasi tutto durante il riscaldamento.",
+        "How power varies during the cycle. A washing machine uses almost everything while heating.",
+    ),
+    "sh_constant": (
+        "Constant",
+        "Konstant",
+        "Costante",
+        "Constant",
+    ),
+    "sh_heat_start": (
+        "Chauffe au début",
+        "Heizt am Anfang",
+        "Riscalda all'inizio",
+        "Heats at the start",
+    ),
+    "sh_heat_twice": (
+        "Deux chauffes",
+        "Heizt zweimal",
+        "Due riscaldamenti",
+        "Heats twice",
+    ),
+    "sh_pulsed": (
+        "Par à-coups (thermostat)",
+        "Taktend (Thermostat)",
+        "A impulsi (termostato)",
+        "Pulsed (thermostat)",
+    ),
+    "dev_reset": (
+        "Remettre les appareils par défaut",
+        "Standardgeräte wiederherstellen",
+        "Ripristina gli apparecchi predefiniti",
+        "Restore default appliances",
+    ),
+    "dev_dish": (
+        "Lave-vaisselle",
+        "Geschirrspüler",
+        "Lavastoviglie",
+        "Dishwasher",
+    ),
+    "dev_wash": (
+        "Lave-linge",
+        "Waschmaschine",
+        "Lavatrice",
+        "Washing machine",
+    ),
+    "dev_dry": (
+        "Sèche-linge",
+        "Tumbler",
+        "Asciugatrice",
+        "Tumble dryer",
+    ),
+    "dev_kettle": (
+        "Bouilloire",
+        "Wasserkocher",
+        "Bollitore",
+        "Kettle",
+    ),
+    "dev_cook": (
+        "Plaques de cuisson",
+        "Kochherd",
+        "Piano cottura",
+        "Hob",
+    ),
+    "dev_oven": (
+        "Four",
+        "Backofen",
+        "Forno",
+        "Oven",
+    ),
+    "big_boiler": (
+        "Chauffe-eau",
+        "Boiler",
+        "Boiler",
+        "Water heater",
+    ),
+    "big_ev": (
+        "Voiture électrique",
+        "Elektroauto",
+        "Auto elettrica",
+        "Electric car",
+    ),
+    "big_heat_pump": (
+        "Pompe à chaleur",
+        "Wärmepumpe",
+        "Pompa di calore",
+        "Heat pump",
+    ),
+    "big_kwh_day": (
+        "kWh par jour",
+        "kWh pro Tag",
+        "kWh al giorno",
+        "kWh per day",
+    ),
+    "big_kw": (
+        "Puissance (kW)",
+        "Leistung (kW)",
+        "Potenza (kW)",
+        "Power (kW)",
+    ),
+    "big_start": (
+        "Démarre à",
+        "Startet um",
+        "Si avvia alle",
+        "Starts at",
+    ),
+    "big_included": (
+        "Déjà dans ma facture",
+        "Schon in meiner Rechnung",
+        "Già nella mia bolletta",
+        "Already in my bill",
+    ),
+    "big_included_help": (
+        "Coché : compris dans la consommation annuelle. Décoché : vient en plus, par exemple une voiture que vous n'avez pas encore.",
+        "Aktiviert: im Jahresverbrauch enthalten. Deaktiviert: kommt dazu, zum Beispiel ein Auto, das Sie noch nicht haben.",
+        "Attivo: compreso nel consumo annuo. Disattivo: si aggiunge, per esempio un'auto che non avete ancora.",
+        "Ticked: part of the yearly consumption. Unticked: comes on top, for example a car you do not have yet.",
+    ),
+    "ev_km": (
+        "Km par semaine",
+        "Km pro Woche",
+        "Km a settimana",
+        "Km per week",
+    ),
+    "ev_kwh100": (
+        "kWh pour 100 km",
+        "kWh pro 100 km",
+        "kWh per 100 km",
+        "kWh per 100 km",
+    ),
+    "ev_kwh100_help": (
+        "À la prise, pertes de charge comprises.",
+        "Ab Steckdose, inklusive Ladeverluste.",
+        "Alla presa, perdite di ricarica comprese.",
+        "At the plug, charging losses included.",
+    ),
+    "ev_days": (
+        "Jours de charge",
+        "Ladetage",
+        "Giorni di ricarica",
+        "Charging days",
+    ),
+    "hp_kwh": (
+        "kWh par an",
+        "kWh pro Jahr",
+        "kWh all'anno",
+        "kWh per year",
+    ),
+    "hp_help": (
+        "Pour le chauffage. Réparti sur l'année selon la température extérieure réelle, sous 15 °C.",
+        "Für die Heizung. Über das Jahr nach der tatsächlichen Aussentemperatur verteilt, unter 15 °C.",
+        "Per il riscaldamento. Distribuito sull'anno secondo la temperatura esterna reale, sotto i 15 °C.",
+        "For heating. Spread over the year according to the actual outdoor temperature, below 15 °C.",
+    ),
+    "loading_station": (
+        "Soleil mesuré à la station la plus proche…",
+        "Gemessene Sonne der nächsten Station…",
+        "Sole misurato alla stazione più vicina…",
+        "Measured sun at the nearest station…",
+    ),
+    "st_station": (
+        "Station météo",
+        "Wetterstation",
+        "Stazione meteo",
+        "Weather station",
+    ),
+    "st_help": (
+        "Station MétéoSuisse qui mesure le soleil toutes les 10 minutes. La première proposée est proche et d'altitude semblable.",
+        "Station von MeteoSchweiz, die die Sonne alle 10 Minuten misst. Die erste ist nah und auf ähnlicher Höhe.",
+        "Stazione di MeteoSvizzera che misura il sole ogni 10 minuti. La prima proposta è vicina e a un'altitudine simile.",
+        "MeteoSwiss station measuring the sun every 10 minutes. The first one is close and at a similar altitude.",
+    ),
+    "st_none": (
+        "Pas de mesure toutes les 10 minutes pour cette année : le soleil est pris heure par heure.",
+        "Keine 10-Minuten-Messung für dieses Jahr: Die Sonne wird stundenweise berücksichtigt.",
+        "Nessuna misura ogni 10 minuti per quest'anno: il sole è considerato ora per ora.",
+        "No 10-minute measurements for this year: the sun is taken hour by hour.",
+    ),
+    "res_headline": (
+        "En {y}, vous auriez consommé vous-même {own} de votre production. Les {sold} restants auraient été vendus.",
+        "{y} hätten Sie {own} Ihrer Produktion selbst verbraucht. Die übrigen {sold} wären verkauft worden.",
+        "Nel {y} avreste consumato voi stessi il {own} della vostra produzione. Il restante {sold} sarebbe stato venduto.",
+        "In {y}, you would have used {own} of your production yourself. The other {sold} would have been sold.",
+    ),
+    "res_own": (
+        "Consommé sur place",
+        "Selbst verbraucht",
+        "Consumato sul posto",
+        "Used on site",
+    ),
+    "res_sold": (
+        "Vendu",
+        "Verkauft",
+        "Venduto",
+        "Sold",
+    ),
+    "res_bought": (
+        "Acheté au réseau",
+        "Aus dem Netz gekauft",
+        "Comprato dalla rete",
+        "Bought from the grid",
+    ),
+    "res_cover": (
+        "Besoins couverts par le toit",
+        "Vom Dach gedeckter Bedarf",
+        "Fabbisogno coperto dal tetto",
+        "Needs met by the roof",
+    ),
+    "res_cover_help": (
+        "Part de votre consommation fournie directement par le toit.",
+        "Anteil Ihres Verbrauchs, der direkt vom Dach kommt.",
+        "Parte del vostro consumo fornita direttamente dal tetto.",
+        "Share of your consumption supplied directly by the roof.",
+    ),
+    "res_split": (
+        "Où va le courant",
+        "Wohin der Strom geht",
+        "Dove va la corrente",
+        "Where the electricity goes",
+    ),
+    "res_bar_made": (
+        "Production<br>{kwh} kWh",
+        "Produktion<br>{kwh} kWh",
+        "Produzione<br>{kwh} kWh",
+        "Production<br>{kwh} kWh",
+    ),
+    "res_bar_used": (
+        "Consommation<br>{kwh} kWh",
+        "Verbrauch<br>{kwh} kWh",
+        "Consumo<br>{kwh} kWh",
+        "Consumption<br>{kwh} kWh",
+    ),
+    "res_too_much": (
+        "Vos appareils dépassent la consommation annuelle indiquée de {kwh} kWh. Augmentez-la, ou corrigez les appareils.",
+        "Ihre Geräte übersteigen den angegebenen Jahresverbrauch um {kwh} kWh. Erhöhen Sie ihn oder korrigieren Sie die Geräte.",
+        "I vostri apparecchi superano di {kwh} kWh il consumo annuo indicato. Aumentatelo o correggete gli apparecchi.",
+        "Your appliances exceed the stated yearly consumption by {kwh} kWh. Raise it, or correct the appliances.",
+    ),
+    "day_title": (
+        "Une journée, minute par minute",
+        "Ein Tag, Minute für Minute",
+        "Una giornata, minuto per minuto",
+        "One day, minute by minute",
+    ),
+    "day_chart": (
+        "{d} · produit {made} kWh, consommé {used} kWh",
+        "{d} · produziert {made} kWh, verbraucht {used} kWh",
+        "{d} · prodotto {made} kWh, consumato {used} kWh",
+        "{d} · produced {made} kWh, used {used} kWh",
+    ),
+    "day_note": (
+        "Vert : le toit alimente la maison. Orange : personne n'en a besoin, c'est vendu. Bleu : le toit ne suffit pas, vous achetez.",
+        "Grün: Das Dach versorgt das Haus. Orange: Niemand braucht es, es wird verkauft. Blau: Das Dach reicht nicht, Sie kaufen.",
+        "Verde: il tetto alimenta la casa. Arancione: nessuno ne ha bisogno, è venduto. Blu: il tetto non basta, comprate.",
+        "Green: the roof powers the home. Orange: nobody needs it, it is sold. Blue: the roof is not enough, you buy.",
+    ),
+    "c_net": (
+        "Quand vous vendez (orange) et quand vous achetez (bleu), {y}",
+        "Wann Sie verkaufen (orange) und wann Sie kaufen (blau), {y}",
+        "Quando vendete (arancione) e quando comprate (blu), {y}",
+        "When you sell (orange) and when you buy (blue), {y}",
+    ),
+    "sh_title": (
+        "Et si vous le lanciez à midi ?",
+        "Und wenn Sie es mittags starten?",
+        "E se lo avviaste a mezzogiorno?",
+        "What if you ran it at noon?",
+    ),
+    "sh_line": (
+        "**{name}** : {kwh} kWh de plus consommés sur place par an",
+        "**{name}**: {kwh} kWh mehr Eigenverbrauch pro Jahr",
+        "**{name}**: {kwh} kWh in più consumati sul posto all'anno",
+        "**{name}**: {kwh} kWh more used on site per year",
+    ),
+    "sh_note": (
+        "Chaque appareil est déplacé seul : les gains ne s'additionnent pas exactement. La voiture doit être branchée à la maison à midi.",
+        "Jedes Gerät wird einzeln verschoben: Die Gewinne lassen sich nicht genau addieren. Das Auto muss mittags zu Hause angeschlossen sein.",
+        "Ogni apparecchio è spostato da solo: i guadagni non si sommano esattamente. L'auto deve essere collegata a casa a mezzogiorno.",
+        "Each appliance is moved on its own: gains do not add up exactly. The car has to be plugged in at home at noon.",
+    ),
+    "hyp_title": (
+        "Hypothèses et précision",
+        "Annahmen und Genauigkeit",
+        "Ipotesi e precisione",
+        "Assumptions and accuracy",
+    ),
+    "hyp_text": (
+        "- Consommation calculée minute par minute. À l'heure, on aurait annoncé {coarse} d'autoconsommation au lieu de {fine}.\n- Production : {src}, sans l'ombre des arbres et des bâtiments voisins.\n- Le déroulement des appareils est une hypothèse. La répartition par défaut suit celle du ménage type ElCom H4, à moins de 20 % près par tranche horaire.\n- Pas de vacances ni d'absences exceptionnelles, pas encore de batterie ni de prix.",
+        "- Verbrauch Minute für Minute berechnet. Stundenweise wären es {coarse} Eigenverbrauch statt {fine}.\n- Produktion: {src}, ohne Schatten von Bäumen und Nachbargebäuden.\n- Der Ablauf der Geräte ist eine Annahme. Die Standardverteilung folgt dem ElCom-Haushalt H4, mit weniger als 20 % Abweichung pro Zeitabschnitt.\n- Keine Ferien oder besonderen Abwesenheiten, noch keine Batterie und keine Preise.",
+        "- Consumo calcolato minuto per minuto. Ora per ora si sarebbe annunciato un autoconsumo del {coarse} invece del {fine}.\n- Produzione: {src}, senza l'ombra di alberi ed edifici vicini.\n- L'andamento degli apparecchi è un'ipotesi. La distribuzione predefinita segue l'economia domestica ElCom H4, con meno del 20 % di scarto per fascia oraria.\n- Niente vacanze o assenze particolari, ancora nessuna batteria né prezzi.",
+        "- Consumption computed minute by minute. By the hour, we would have announced {coarse} self-consumption instead of {fine}.\n- Production: {src}, without shading from trees and neighbouring buildings.\n- Appliance patterns are assumptions. The default split follows the ElCom H4 household, within 20 % per time slot.\n- No holidays or special absences, no battery or prices yet.",
+    ),
+    "hyp_station": (
+        "- Nuages : mesures toutes les 10 minutes à {name}, à {km} km. Elles donnent la forme dans l'heure, pas le total. Source : MétéoSuisse.",
+        "- Wolken: Messungen alle 10 Minuten in {name}, {km} km entfernt. Sie geben den Verlauf innerhalb der Stunde, nicht das Total. Quelle: MeteoSchweiz.",
+        "- Nuvole: misure ogni 10 minuti a {name}, a {km} km. Danno l'andamento nell'ora, non il totale. Fonte: MeteoSvizzera.",
+        "- Clouds: measured every 10 minutes at {name}, {km} km away. They give the shape within the hour, not the total. Source: MeteoSwiss.",
+    ),
+    "src_station": (
+        "MétéoSuisse : rayonnement mesuré toutes les 10 minutes par les stations SwissMetNet (CC BY 4.0).",
+        "MeteoSchweiz: alle 10 Minuten gemessene Strahlung der SwissMetNet-Stationen (CC BY 4.0).",
+        "MeteoSvizzera: irraggiamento misurato ogni 10 minuti dalle stazioni SwissMetNet (CC BY 4.0).",
+        "MeteoSwiss: radiation measured every 10 minutes by SwissMetNet stations (CC BY 4.0).",
+    ),
+    "src_elcom": (
+        "ElCom : consommation des ménages types.",
+        "ElCom: Verbrauch typischer Haushalte.",
+        "ElCom: consumo delle economie domestiche tipo.",
+        "ElCom: consumption of typical households.",
+    ),
 }
 
 MONTHS = {
@@ -776,6 +1285,12 @@ MONTHS = {
     "de": ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
     "it": ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"],
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+}
+WEEKDAYS = {
+    "fr": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+    "de": ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
+    "it": ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"],
+    "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
 }
 CLASSES = {
     "fr": ["Faible", "Moyenne", "Bonne", "Très bonne", "Excellente"],
@@ -814,6 +1329,10 @@ def t_fixed():
 
 def months() -> list[str]:
     return MONTHS[lang()]
+
+
+def weekdays() -> list[str]:
+    return WEEKDAYS[lang()]
 
 
 def day_label(d) -> str:

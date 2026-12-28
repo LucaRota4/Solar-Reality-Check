@@ -1,6 +1,6 @@
 # Solar Reality Check
 
-> **Work in progress.** Only the first step is built and usable today: a production estimate for a real Swiss roof. The rest of what this project is meant to do is described below as *planned*. Numbers are indicative and have not been validated against measured production yet.
+> **Work in progress.** Two steps are built and usable today: the production of a real Swiss roof, and what a household does with it. The rest of what this project is meant to do is described below as *planned*. Numbers are indicative and have not been validated against measured production yet.
 
 **An estimate of what a solar roof produces in Switzerland, aiming to be more precise than a typical installer's quote.**
 
@@ -18,6 +18,8 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 - **Rate the installation.** Each face and the whole installation get a rating (excellent, very good, good, medium, low) from the yield PVGIS computes for its tilt and orientation, compared with the best possible tilt and orientation at that location.
 - **Estimate the production.** Yearly and monthly yield from PVGIS for each face with its own tilt and orientation, with the assumptions shown next to the numbers.
 - **See a real year, hour by hour.** Pick any of the last ten years: every hour of the year on one chart, a sunny, ordinary or grey day of each month (or an exact date), and the years side by side.
+- **Describe the household.** Home type, yearly consumption, presence by day and hour, appliances, water heater, electric car, heat pump: everything has a default and everything can be changed.
+- **Compare minute by minute.** What is used on site, sold and bought, for the year and for any day, with clouds measured every 10 minutes at a nearby MeteoSwiss station, and what running an appliance at noon would change.
 - **Keep working when PVGIS is down.** The estimate switches to Open-Meteo and says so.
 - Available in French, German, Italian and English.
 
@@ -25,7 +27,6 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 
 - **Value, not only energy.** Hourly Swiss market prices, the share of the production that is worth less than average (capture rate), the energy sold at low or negative prices, and the resulting loss in CHF.
 - **Tariff scenarios.** The current quarterly reference price compared with quarter-hourly pricing and with curtailment of the peaks.
-- **Consumption of the household:** presence, appliances, water heater, heat pump and electric car, all editable, to see what is used on site, sold and bought.
 - **Shading** from trees and neighbouring buildings, and inverter sizing and losses.
 - **Battery,** and what it changes for that household.
 - **Long-term projection** with panel ageing.
@@ -35,6 +36,7 @@ It is a personal project by [Luca Rota](https://github.com/LucaRota4). It runs o
 - Production is PVGIS's 2005-2023 average, computed for 1 kWp per face and scaled to the installed power. Real years come from PVGIS up to 2023 and from Open-Meteo afterwards; Open-Meteo has no terrain shading and uses a simpler panel model. System losses default to 14 % (cables, inverter, dust on the panels).
 - There is **no shading** model yet, and roof obstacles are not detected automatically.
 - Heights are relative to a common origin you choose; for now they drive the tilt, not shading.
+- Appliance patterns are assumptions; the default household follows ElCom's H4 split within 20 % per time slot. It has not been compared with real smart-meter data yet.
 - The accuracy of the estimate has not been compared with real installations yet.
 - This is an indicative estimate. It does not replace an installer's study.
 
@@ -57,6 +59,8 @@ Downloaded data is cached on disk in `cache/` (ignored by git), so repeated runs
 | Address search | geo.admin.ch SearchServer |
 | Solar production | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/), European Commission Joint Research Centre |
 | Historical hourly weather (years after 2023, and fallback when PVGIS is unavailable) | [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
+| Sun measured every 10 minutes | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/), SwissMetNet stations (CC BY 4.0) |
+| Typical household consumption | [ElCom](https://www.elcom.admin.ch/) |
 | Aerial imagery | SWISSIMAGE © swisstopo |
 | Street map | © OpenStreetMap contributors |
 
@@ -67,6 +71,10 @@ app.py                  entry point: navigation, language, style
 views/estimate.py       the estimate page: map, faces, panels, obstacles, production
 geo.py                  geometry: roof faces, panel layout, snapping, planes from heights
 pv.py                   PVGIS and Open-Meteo production, average and hour by hour
+views/analysis.py       the consumption page: household settings and results
+load.py                 household consumption, minute by minute
+station.py              nearest MeteoSwiss station, clouds within the hour
+balance.py              used on site, sold, bought
 charts.py               chart style and the real-year section
 http_cache.py           JSON requests with disk cache
 i18n.py                 texts in French, German, Italian and English
